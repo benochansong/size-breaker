@@ -268,7 +268,8 @@ export class Range {
     );
   }
   glove(g: Game, key: string, selected: boolean) {
-    if (g.shift || g.stage === 3 || g.form !== 1) return;
+    if (g.shift || g.stage === 3 || g.form !== 1 || g.patrol.combo.dashLeft)
+      return;
     const s = key === "KeyF" ? this.current(g) : undefined;
     if (key === "KeyQ" && this.barrel && !this.held && this.aiming) {
       if (!this.cells) return g.note("empty");
@@ -349,7 +350,13 @@ export class Range {
     return best;
   }
   use(g: Game, candidate?: Stone) {
-    if (g.shift || g.attack) return;
+    if (
+      g.shift ||
+      g.attack ||
+      g.patrol.combo.dashLeft ||
+      g.patrol.combo.slammed
+    )
+      return;
     if (!g.stage && g.near) {
       g.action("KeyE");
       return;
@@ -423,7 +430,7 @@ export class Range {
     }
   }
   down(g: Game) {
-    if (g.shift || g.stage === 3) return;
+    if (g.stage === 3) return;
     if (!this.held) g.action("hit");
     else this.charge ??= 0;
   }
@@ -463,6 +470,7 @@ export class Range {
     g.events.push("swing");
   }
   tick(g: Game) {
+    if (g.shift && this.held) this.drop(g);
     if (g.stage === 3) return;
     this.pulseAge += dt;
     this.breakAge += dt;

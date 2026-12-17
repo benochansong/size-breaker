@@ -1,5 +1,6 @@
 import { Vector3 as V, Box3, Ray } from "three";
 import type { Game } from "./game.ts";
+import { Combo, type Attack } from "./combo.ts";
 import { sizes } from "./lane.ts";
 export const controls = [24, 0, 10.5, 0.8, 1.55, 0.72];
 export const containers = [
@@ -91,6 +92,7 @@ export class Sentinel {
   aim = new V();
   fireAt = 0;
   cooldown = 0;
+  stagger = 0;
   disabled = 0;
   retreatEnd = 0;
   retreated = false;
@@ -155,6 +157,9 @@ export class Patrol {
   hp = 100;
   immune = 0;
   outside = 0;
+  combo = new Combo();
+  practice = false;
+  records = [0, 0];
   won = false;
   attempt = 0;
   nextHeavy = 0;
@@ -190,18 +195,29 @@ export class Patrol {
       to.normalize().dot(look) > 0.78
     );
   }
-  start(g: Game, retry = false) {
-    if (retry) this.place(g, 25, 12, -Math.PI / 2);
-    if (g.form !== 1 || g.shift || this.active) return;
+  start(g: Game, retry = false, practice = retry && this.practice) {
+    if (this.active || (!retry && (g.form !== 1 || g.shift))) return;
+    if (retry || practice) this.place(g, practice ? 37 : 25, 12, -Math.PI / 2);
     for (const f of g.chain.debris) if (f.kind === "sentinel") f.life = 0;
     const won = this.won,
       attempt = this.attempt + 1;
     Object.assign(this, new Patrol(), {
       mode: "active",
+      practice,
+      records: this.records,
       won,
       attempt,
       bots: [new Sentinel(0), new Sentinel(1)],
     });
+    if (practice) {
+      this.time = 2;
+      this.bots.forEach((b, i) => {
+        b.pos.set(i ? 40.86 : 42, 0, i ? 18.5 : 12);
+        b.hull[0] = b.pos.x;
+        b.hull[2] = b.pos.z;
+        b.facing = b.yaw = i ? Math.PI : -Math.PI / 2;
+      });
+    }
     g.events.push("boot");
     g.ttl = 0;
   }
@@ -250,16 +266,31 @@ export class Patrol {
       return false;
     b.fireAt = 0;
     b.disabled = this.time + 5;
+    this.combo.credit(this.combo.action("disable"));
     g.events.push("cut");
     return true;
   }
-  hurt(b: Sentinel, damage: number, g: Game) {
-    if (!this.active || this.time < 2 || !inside(g) || !b.hp) return;
+  hurt(b: Sentinel, damage: number, g: Game, attack?: Attack) {
+    if (
+      !this.active ||
+      this.time < 2 ||
+      !inside(g) ||
+      !b.hp ||
+      damage <= 0 ||
+      attack?.hits.has(b.id)
+    )
+      return;
+    if (attack) {
+      attack.hits.add(b.id);
+      this.combo.credit(attack);
+    }
     b.hp = Math.max(0, b.hp - damage);
     if (b.hp) {
       g.events.push("metal");
       return;
     }
+    if (attack) this.combo.bonuses++;
+    b.stagger = 0;
     b.state = "DESTROYED";
     b.disabled = b.fireAt = b.cooldown = 0;
     b.nodes = [];
@@ -278,10 +309,16 @@ export class Patrol {
     const b = this.living.find((b) => b.hull === block);
     if (!b || b.hitSerial === serial) return;
     b.hitSerial = serial;
-    this.hurt(b, large ? 100 : 15, g);
+    this.hurt(
+      b,
+      large ? 100 : 15,
+      g,
+      this.combo.action(large ? "rock" : "stone"),
+    );
   }
   punch(g: Game, reach: number) {
     if (!this.active || !g.form || !inside(g)) return;
+    const attack = this.combo.action(g.form === 2 ? "titan" : "punch");
     for (const b of this.living) {
       const diff = b.pos.clone().sub(flat(g.x, g.z)),
         d = diff.length();
@@ -290,7 +327,7 @@ export class Patrol {
       if (
         barrier(new V(g.x, 1.4 + g.y, g.z), b.sensor, this.cover) === Infinity
       )
-        this.hurt(b, g.form === 2 ? 100 : 20, g);
+        this.hurt(b, g.form === 2 ? 100 : 20, g, attack);
     }
   }
   private free(p: V, b: Sentinel, g: Game, planning = false) {
@@ -401,7 +438,7 @@ export class Patrol {
   private think(b: Sentinel, g: Game, dt: number) {
     const now = this.time,
       form = g.shift && g.target < g.form ? g.target : g.form;
-    if (b.disabled && now + eps >= b.disabled) b.disabled = 0;
+
     const target = new V(g.x, g.y + g.body.h * 0.58, g.z);
     if (!this.canSee(b, target, form)) {
       if (b.state === "TRACK") {
@@ -518,6 +555,11 @@ export class Patrol {
     this.time += dt;
     this.shake = Math.max(0, this.shake - dt);
     if (!inside(g)) {
+      if (!this.outside) {
+        this.combo.cleanup();
+        this.combo.count = 0;
+        for (const b of this.bots) b.stagger = 0;
+      }
       this.shots = [];
       for (const b of this.living) {
         b.state = "PATROL";
@@ -532,7 +574,14 @@ export class Patrol {
     }
     this.outside = 0;
     if (this.time < 2 - eps) return;
-    for (const b of this.living) this.think(b, g, dt);
+    for (const b of this.living) {
+      if (b.disabled && this.time + eps >= b.disabled) b.disabled = 0;
+      if (b.stagger > this.time + eps) continue;
+      b.stagger = 0;
+      if (!this.practice) this.think(b, g, dt);
+    }
+    this.combo.advanceWave(g, dt);
+    const oldHealth = this.hp;
     this.shots = this.shots.filter((s) => {
       const next = s.p.clone().addScaledVector(s.v, dt);
       const block = barrier(s.p, next, this.cover, 0.055);
@@ -549,15 +598,20 @@ export class Patrol {
       s.p.copy(next);
       return block === Infinity && inside(next) && next.y > 0;
     });
+    this.combo.settle(this.time, this.hp < oldHealth);
+    const idx = +this.practice;
+    this.records[idx] = Math.max(this.records[idx], this.combo.score);
     if (!this.hp) this.finish("loss");
     else if (this.kills === 2) this.finish("win");
   }
   finish(mode: "loss" | "left" | "win") {
     this.mode = mode;
-    if (mode === "win") this.won = true;
+    if (mode === "win" && !this.practice) this.won = true;
+    this.combo.cleanup();
     this.shots = [];
     this.shake = 0;
     for (const b of this.bots) {
+      b.stagger = 0;
       b.fireAt = 0;
       b.nodes = [];
     }

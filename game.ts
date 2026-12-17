@@ -1,3 +1,4 @@
+import { tuning, floorAt } from "./combo.ts";
 import { armor, stand, crateAt } from "./lane.ts";
 import { Chain, rig } from "./chain.ts";
 import { Patrol, obstacles } from "./patrol.ts";
@@ -119,11 +120,41 @@ export class Game {
     );
   }
   action(key: string) {
+    const c = this.patrol.combo,
+      now = this.patrol.time;
+    const active = c.enabled(this);
+    if (active) {
+      if (c.slammed) return;
+      if (c.dashLeft) {
+        if (key === "Space") c.jumpUntil = now + tuning.dash.jumpBuffer;
+        return;
+      }
+      if (key === "hit" && !this.attack) {
+        if (now + 1e-7 < c.recover) return;
+        if (c.waiting || c.airShift) {
+          if (now + 1e-7 >= c.slamReady) c.queued = true;
+          return;
+        }
+        if (this.form === 2 && c.airborne(this)) {
+          c.beginSlam(this);
+          return;
+        }
+      }
+      if (c.waiting) return;
+    }
     if (this.stage === 3 || this.shift || this.freeze || this.attack) return;
     const i = ["Digit1", "Digit2", "Digit3"].indexOf(key);
     if (i >= 0 && i !== this.form) {
-      if (!this.fits(this.x, this.y, this.z, forms[i]))
+      const air = active && i === 2 && this.form === 1 && c.airborne(this);
+      if (air && (c.push || (this.vy > 0 && this.y === floorAt(this)))) {
+        c.waiting = true;
+        return;
+      }
+      if (!this.fits(this.x, this.y, this.z, forms[i])) {
+        c.queued = false;
         return this.note("space");
+      }
+      c.airShift = air;
       this.target = i;
       this.shift = 0.000001;
       this.events.push("shift");
@@ -186,15 +217,42 @@ export class Game {
       return;
     }
     this.moving = false;
+    const c = this.patrol.combo,
+      active = c.enabled(this);
+    if (active) {
+      c.advancePush(this, dt);
+      if (c.dashLeft) {
+        c.advanceDash(this, dt);
+        return;
+      }
+      if (c.waiting && !c.push && this.y > floorAt(this)) {
+        c.waiting = false;
+        this.action("Digit3");
+      }
+    }
     if (this.shift) {
+      const hold = active && c.airShift && !c.usedHold;
       this.shift += dt;
       if (this.shift >= 0.3) {
-        this.form = this.target;
         this.shift = 0;
+        if (hold) c.usedHold = true;
+        if (active && !this.fits(this.x, this.y, this.z, forms[this.target])) {
+          this.target = this.form;
+          c.cancelInput();
+          c.airShift = false;
+          this.note("space");
+          return;
+        }
+        this.form = this.target;
         this.changes++;
+        c.airShift = false;
+        if (active && c.queued) c.beginSlam(this);
       }
-      return;
+      // Only the first airborne growth suspends gravity. Other shifts share the ballistic step.
+      if (!active || hold || !c.airborne(this)) return;
+      right = forward = 0;
     }
+    if (active && (c.slammed || c.waiting || c.push)) right = forward = 0;
     if (this.attack) {
       const prev = this.attack;
       this.attack = Math.max(0, prev - dt);
@@ -234,6 +292,7 @@ export class Game {
         this.vy = 0;
       }
     }
+    if (active && !this.vy && this.y <= floorAt(this) + 1e-7) c.land(this);
     const travel = Math.hypot(this.x - oldX, this.z - oldZ);
     this.moving = travel > 0;
     if (this.moving && !this.y) {

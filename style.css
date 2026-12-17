@@ -269,3 +269,60 @@ main.short h1 {
 main.short {
   padding-top: 12vh;
 }
+#combo {
+  position: absolute;
+  top: 18vh;
+  left: 3vw;
+  width: 19em;
+  max-width: 25vw;
+  padding: 0.9em 1.05em;
+  background: #081729e3;
+  border-left: 4px solid #ff8547;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.65;
+  white-space: nowrap;
+}
+#combo:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+#chainScore {
+  text-align: right;
+}
+#combo .linkTrack,
+#dashTime,
+#slamTime {
+  grid-column: 1/-1;
+}
+#dashTime,
+#slamTime {
+  white-space: pre;
+}
+
+#chainCount {
+  font-size: 1.34em;
+  color: #ffaa66;
+  font-style: italic;
+  font-weight: 900;
+}
+#chainScore {
+  float: right;
+  padding-top: 0.48em;
+  font-size: 0.85em;
+}
+.linkTrack {
+  height: 0.32em;
+  background: #465064;
+  clear: both;
+  margin: 0.4em 0 0.65em;
+}
+#linkTime {
+  height: 100%;
+  background: #ff914b;
+}
+#dashTime,
+#slamTime {
+  color: #9cfff0;
+  font-size: 0.93em;
+}

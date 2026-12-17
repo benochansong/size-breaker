@@ -174,7 +174,9 @@ export function drawPatrol(g: Game, r: Range) {
     if (!b?.hp) return;
     u.root.position.copy(b.pos);
     u.base.rotation.y = b.facing;
-    u.head.rotation.set(-b.pitch, b.yaw, 0, "YXZ");
+    const stagger = Math.max(0, b.stagger - p.time);
+    u.root.rotation.z = stagger * 0.14 * Math.sin(stagger * 23);
+    u.head.rotation.set(-b.pitch + stagger * 0.42, b.yaw, 0, "YXZ");
     for (const w of u.wheels) w.rotation.x = b.drive / 0.23;
     const remaining = b.disabled - p.time;
     const lit = p.time < 2 || (remaining > 0 && remaining < 1);
@@ -203,7 +205,7 @@ export function drawPatrol(g: Game, r: Range) {
       u.beam.lookAt(b.aim);
       u.beam.material.color.setHex(b.fireAt - p.time < 0.3 ? red : yellow);
     }
-    if (b.state !== "TRACK") {
+    if (b.state !== "TRACK" && !stagger && !p.practice) {
       u.fan.visible = true;
       u.fan.material.color.setHex(color);
       const start = b.sensor;
@@ -249,17 +251,19 @@ export function drawPatrol(g: Game, r: Range) {
     u.status.hidden = false;
     u.status.style.left = 50 + pin.x * 50 + "%";
     u.status.style.top = 50 - pin.y * 50 + "%";
-    const icon = b.disabled
-      ? "Q  " + remaining.toFixed(1) + "s"
-      : b.fireAt
-        ? "◎  " + (b.fireAt - p.time).toFixed(1)
-        : b.state === "PATROL"
-          ? "●"
-          : b.state === "SEARCH"
-            ? "🔍"
-            : b.state === "ALERT"
-              ? "! " + Math.round(100 * b.meter) + "%"
-              : "⌖";
+    const icon = stagger
+      ? "✦ " + stagger.toFixed(1) + "s"
+      : b.disabled
+        ? "Q  " + remaining.toFixed(1) + "s"
+        : b.fireAt
+          ? "◎  " + (b.fireAt - p.time).toFixed(1)
+          : b.state === "PATROL"
+            ? "●"
+            : b.state === "SEARCH"
+              ? "🔍"
+              : b.state === "ALERT"
+                ? "! " + Math.round(100 * b.meter) + "%"
+                : "⌖";
     u.status.textContent = icon + "  |  " + b.hp;
     u.status.style.borderColor = "#" + u.eye.material.color.getHexString();
   });

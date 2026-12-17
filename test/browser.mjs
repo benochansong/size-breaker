@@ -86,6 +86,10 @@ try {
       };
       window.predict = () => render.prediction;
     });
+    if (process.env.COMBO) {
+      const { runCombo } = await import("./breaker.mjs");
+      await runCombo({ p, run, press, walk, click, read, punch });
+    }
     if (process.env.PATROL) {
       const { runPatrol } = await import("./combat.mjs");
       await runPatrol({ p, run, press, walk, click, read, punch });

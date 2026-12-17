@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { floorAt, tuning } from "./combo.ts";
 import { walls, cargo, Game, clamp } from "./game.ts";
 export const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(62, 1, 0.01, 260);
@@ -411,6 +412,125 @@ for (const s of [-1, 1]) {
   suit(l, white, 0, -0.55, 0, 0.24, 0.3, 0.29);
   suit(l, ink, 0, -0.72, -0.04, 0.27, 0.18, 0.42);
 }
+// Shoulder motion pivots above the hips so the boots stay on the floor.
+const torso = group(hero, 0, 0.8, 0);
+for (const child of [...hero.children])
+  if (child !== torso && !legs.includes(child as T.Group)) {
+    child.position.y -= 0.8;
+    torso.add(child);
+  }
+const echoes = [0.18, 0.105, 0.055].map((opacity) => {
+  const copy = hero.clone(),
+    mat = new T.MeshBasicMaterial({
+      color: cyan,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+    });
+  copy.traverse((o) => {
+    if (o instanceof T.Mesh) {
+      o.material = mat;
+      o.castShadow = false;
+    }
+  });
+  scene.add(copy);
+  return copy;
+});
+function combatRing(inner: number, color: number) {
+  const band = mesh(
+    scene,
+    new T.RingGeometry(inner, 1, 96),
+    color,
+    0,
+    0,
+    0,
+    true,
+  );
+  band.rotation.x = -Math.PI / 2;
+  band.material.transparent = true;
+  band.material.depthWrite = false;
+  return band;
+}
+const marker = combatRing(0.988, cyan),
+  wave = combatRing(0.958, orange);
+const dust = Array.from({ length: 26 }, (_, i) => {
+  const m = mesh(
+    scene,
+    new T.IcosahedronGeometry(1, 0),
+    0xe4c9a5,
+    0,
+    0,
+    0,
+    true,
+  );
+  m.material.transparent = true;
+  m.material.depthWrite = false;
+  return m;
+});
+const impactCenter = new V();
+function combatPose(g: Game) {
+  const p = g.patrol,
+    c = p.combo,
+    t = p.time - c.impactTime;
+  const active = c.enabled(g),
+    dash = !!c.dashLeft && active;
+  const wind = active && (c.slammed || c.queued || c.recover > p.time);
+  const bend = dash
+    ? -0.64
+    : c.slammed
+      ? -0.38
+      : wind && !c.queued
+        ? -0.85 * Math.max(0, 1 - t / tuning.slam.recovery)
+        : 0;
+  torso.rotation.set(bend, dash ? -0.54 : 0, 0);
+  arms.forEach((a, i) => {
+    a.rotation.z = wind ? (i ? -0.48 : 0.48) : 0;
+    if (wind)
+      a.rotation.x = c.queued
+        ? 2.74
+        : c.slammed
+          ? 1.68
+          : Math.max(0.08, 1.2 - 3 * t);
+    if (dash) a.rotation.x = i ? 1.32 : -0.72;
+  });
+  echoes.forEach((m, i) => {
+    const at = c.trail[i * 3 + 1];
+    m.visible = dash && !!at;
+    if (m.visible) {
+      m.position.copy(at);
+      m.rotation.copy(hero.rotation);
+    }
+  });
+  marker.visible = active && (c.queued || c.slammed);
+  if (marker.visible) {
+    marker.position.set(g.x, floorAt(g) + 0.038, g.z);
+    marker.scale.setScalar(tuning.slam.inner);
+  }
+  wave.visible = active && !!c.wave;
+  if (c.wave) {
+    impactCenter.copy(c.wave.origin);
+    wave.position.copy(impactCenter);
+    wave.position.y += 0.058;
+    wave.scale.setScalar(
+      (tuning.slam.outer * c.wave.age) / tuning.slam.duration,
+    );
+  }
+  dust.forEach((m, i) => {
+    m.visible = active && t >= 0 && t < 0.53;
+    if (!m.visible) return;
+    const a = i * 2.4,
+      d = 1.55 + t * (9 + (i % 5));
+    m.position
+      .set(
+        Math.cos(a) * d,
+        0.08 + Math.sin(t * 5.9) * (0.25 + (i % 3) * 0.14),
+        Math.sin(a) * d,
+      )
+      .add(impactCenter);
+    m.scale.setScalar(0.2 + t * 0.56);
+    m.material.opacity = 0.63 * (1 - t / 0.53);
+  });
+}
 const shadow = mesh(
   scene,
   new T.CircleGeometry(1, 32),
@@ -429,10 +549,13 @@ export const ray = new T.Ray(),
 export function camera(g: Game, aim = 0) {
   const { h, d } = g.body;
   const origin = new V(g.x, g.y + h * 0.77, g.z);
+  // Keep the impact footprint visible as the suit grows.
+  const blend = g.patrol.active ? clamp((h - 1.8) / 9, 0, 1) : 0;
+  const pitch = clamp(g.pitch + blend * 0.47, -1.2, 1.12);
   const forward = new V(
-    -Math.sin(g.yaw) * Math.cos(g.pitch),
-    -Math.sin(g.pitch),
-    -Math.cos(g.yaw) * Math.cos(g.pitch),
+    -Math.sin(g.yaw) * Math.cos(pitch),
+    -Math.sin(pitch),
+    -Math.cos(g.yaw) * Math.cos(pitch),
   );
   const offset = forward
     .clone()
@@ -458,6 +581,7 @@ export function camera(g: Game, aim = 0) {
   if (offset.y < 0) dist = Math.min(dist, (origin.y - margin) / -offset.y);
   cam.position.copy(ray.at(dist, out));
   cam.lookAt(cam.position.clone().add(forward));
+  cam.rotateX(-blend * 0.31);
   cam.fov = 62 - aim * 12;
   cam.updateProjectionMatrix();
   hero.visible = dist > h * 0.52;
@@ -478,6 +602,7 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
   }
   if (g.attack)
     arms[1].rotation.x = 1.78 * Math.sin(Math.PI * (0.5 - g.attack) * 2);
+  combatPose(g);
   gate.visible = g.stage < 2;
   shield.visible = g.stage === 0;
   cracks.visible = g.hits === 1;
@@ -487,12 +612,17 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
   // Keep the drum and both walls readable without moving the player's view.
   const inLane = g.x < -22 && g.z > 10 && Math.cos(g.yaw) > 0.55;
   const fade =
-    inLane &&
-    !g.moving &&
-    (aim > 0.05 ||
-      g.chain.mode === "slope" ||
-      g.chain.mode === "flat" ||
-      g.chain.mode === "air");
+    (g.patrol.active &&
+      g.body.h > 6 &&
+      g.patrol.living.some(
+        (b) => Math.hypot(b.pos.x - g.x, b.pos.z - g.z) < 10,
+      )) ||
+    (inLane &&
+      !g.moving &&
+      (aim > 0.05 ||
+        g.chain.mode === "slope" ||
+        g.chain.mode === "flat" ||
+        g.chain.mode === "air"));
   hero.traverse((o) => {
     if (!(o instanceof T.Mesh)) return;
     const mat = o.material;

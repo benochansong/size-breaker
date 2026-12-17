@@ -1,3 +1,4 @@
+import { tuning } from "./combo.ts";
 import { drawPatrol } from "./guards.ts";
 import { inside } from "./patrol.ts";
 import { Chain, canRestore } from "./chain.ts";
@@ -27,6 +28,45 @@ let g = new Game(),
   sound = localStorage.audio !== "off",
   shake = localStorage.shake !== "off";
 const strings: Record<string, string[]> = {
+  practice: ["COMBO PRACTICE", "콤보 연습"],
+  practiceWin: ["COMBO CLEAR", "콤보 연습 완료"],
+  choose: [
+    "E   Patrol    /    C   Combo Practice · No movement or fire",
+    "E   실전    /    C   콤보 연습 · 로봇 이동 및 사격 꺼짐",
+  ],
+  stat: ["Score", "점수"],
+  record: ["Best score", "최고 점수"],
+  peak: ["Best combo", "최고 연속"],
+  combo: ["Combo", "연속"],
+  dash: ["Shift  Dash", "Shift  돌진"],
+  slam: ["Air LMB  Slam", "공중 좌클릭  내려찍기"],
+  ready: ["Ready", "준비"],
+  lockedMove: ["Locked", "잠김"],
+  recover: ["Recovering", "공격 회복"],
+  queued: ["Queued", "예약됨"],
+  guide0: [
+    "Aim at the first barrel with RMB and press Q",
+    "빈손 우클릭으로 앞쪽 포신을 조준하고 Q",
+  ],
+  guide1: [
+    "Release RMB and dash toward the robot with Shift",
+    "우클릭을 놓고 로봇을 향해 Shift 돌진",
+  ],
+  guide2: ["Space   Jump", "Space   점프"],
+  guide3: ["3   Become TITAN in midair", "3   공중 거대화"],
+  guide4: ["LMB   Slam on landing", "좌클릭   착지 내려찍기"],
+  guide5: [
+    "Turn right and finish with a TITAN punch",
+    "오른쪽 로봇에게 접근해 거대 주먹으로 마무리",
+  ],
+  guideDrop: ["E   Put the stone down first", "E   먼저 돌 내려놓기"],
+  guideCharge: ["Wait for glove recharge", "장갑 충전을 기다리세요"],
+  guideSlam: ["Slam queued • Wait for impact", "내려찍기 예약 · 착지 대기"],
+  guideRetry: ["C   Reset combo practice", "C   콤보 연습 다시 시작"],
+  combatKeys: [
+    "Shift  Dash   ·   Space  Jump   ·   3  TITAN   ·   Air LMB  Slam   ·   Esc  Pause   ·   R  Reset",
+    "Shift 돌진  ·  Space 점프  ·  3 거대화  ·  공중 좌클릭 내려찍기  ·  Esc 일시정지  ·  R 초기화",
+  ],
   patrol: ["SENTINEL PATROL", "경비 구역"],
   startPatrol: ["E   Activate sentinels", "E   경비 훈련 시작"],
   disabled: ["Q   Shrink barrel", "Q   포신 축소"],
@@ -232,6 +272,15 @@ const parts = Array.from({ length: 54 }, (_, i) => ({
   life: 0,
 }));
 function fx(e: string) {
+  if (e === "rush") tone(270, 0.18, 0.1, "triangle");
+  if (e === "shoulder") {
+    tone(112, 0.25, 0.38, "triangle");
+    tone(330, 0.11, 0.12, "sawtooth");
+  }
+  if (e === "slam") {
+    tone(85, 0.65, 0.55, "triangle");
+    tone(54, 0.42, 0.32);
+  }
   if (e === "boot") {
     tone(210, 0.8);
     tone(640, 0.68);
@@ -301,6 +350,7 @@ function fx(e: string) {
 }
 const keys = new Set<string>();
 function clear() {
+  g.patrol.combo.cancelInput();
   keys.clear();
   range.cancel();
 }
@@ -311,13 +361,34 @@ function show() {
   $("hud").hidden = !menu.hidden;
   menu.classList.toggle("short", !title);
   document.documentElement.lang = ko ? "ko" : "en";
-  if (!title) document.querySelector("h1")!.textContent = t(mode);
+  const p = g.patrol,
+    c = p.combo;
+  if (!title)
+    document.querySelector("h1")!.textContent = t(
+      mode === "patrolwin" && p.practice ? "practiceWin" : mode,
+    );
   $("play").textContent = t(title ? "play" : end ? "again" : "resume");
   $("back").hidden = !g.patrol.complete;
   $("back").textContent = t("back");
   if (g.patrol.complete) $("play").textContent = t("retry");
   $("result").innerHTML = g.patrol.complete
-    ? t("kills") + "  " + g.patrol.kills + "/2"
+    ? t(p.practice ? "practice" : "patrol") +
+      "  ·  " +
+      t("kills") +
+      "  " +
+      p.kills +
+      "/2<br>" +
+      t("stat") +
+      " " +
+      c.score +
+      "  ·  " +
+      t("peak") +
+      " ×" +
+      c.best +
+      "<br>" +
+      t("record") +
+      " " +
+      p.records[+p.practice]
     : end
       ? t("time") +
         " " +
@@ -341,7 +412,17 @@ function show() {
         "<br>" +
         t("patrol") +
         " · " +
-        t(g.patrol.won ? "done" : "skip")
+        t(g.patrol.won ? "done" : "skip") +
+        " · " +
+        t("record") +
+        " " +
+        p.records[0] +
+        "<br>" +
+        t("practice") +
+        " · " +
+        t("record") +
+        " " +
+        p.records[1]
       : "";
   for (const [id, on] of [
     ["audio", sound],
@@ -432,6 +513,28 @@ window.onkeydown = (e) => {
   if (e.code === "Escape") return pause();
   if (e.code === "KeyR") return reset();
   keys.add(e.code);
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+    const key = (k: string) => +keys.has("Key" + k);
+    g.patrol.combo.dash(
+      g,
+      key("D") - key("A"),
+      key("W") - key("S"),
+      !!range.held || range.aiming || range.charge !== null,
+    );
+    return;
+  }
+  if (e.code === "KeyC") {
+    if (g.patrol.active && g.patrol.practice) {
+      g.patrol.finish("left");
+      clear();
+      g.patrol.start(g, true, true);
+    } else if (g.patrol.near(g, sight())) {
+      if (g.form !== 1) return g.note("human");
+      clear();
+      g.patrol.start(g, false, true);
+    }
+    return;
+  }
   if (e.code === "KeyF" || e.code === "KeyQ") {
     range.glove(g, e.code, range.selected(g, cam.position, sight()));
     return;
@@ -471,7 +574,8 @@ canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onmousedown = (e) => {
   if (mode !== "run") return;
   if (!e.button) range.down(g);
-  if (e.button === 2 && g.form === 1 && !g.shift) range.aiming = true;
+  if (e.button === 2 && g.form === 1 && !g.shift && !g.patrol.combo.dashLeft)
+    range.aiming = true;
 };
 window.onmouseup = (e) => {
   if (mode !== "run") return;
@@ -480,6 +584,53 @@ window.onmouseup = (e) => {
 };
 let prev = performance.now(),
   bank = 0;
+function combatHud() {
+  const p = g.patrol,
+    c = p.combo,
+    now = p.time;
+  const time = (until: number) => Math.max(0, until - now).toFixed(1) + "s";
+  const free = !g.attack && !c.slammed && now >= c.recover;
+  const canDash =
+    free &&
+    !range.held &&
+    !range.aiming &&
+    !g.shift &&
+    g.form === 1 &&
+    !c.airborne(g);
+  const canSlam =
+    free &&
+    ((g.form === 2 && !g.shift && c.airborne(g)) || c.airShift || c.waiting);
+  $("chainCount").textContent = t("combo") + " ×" + c.count;
+  $("chainScore").textContent = c.score + "  ·  " + t("peak") + " ×" + c.best;
+  $("linkTime").style.width =
+    (c.count ? (100 * Math.max(0, c.until - now)) / tuning.link : 0) + "%";
+  $("dashTime").textContent =
+    t("dash") +
+    "   " +
+    (now < c.dashReady
+      ? time(c.dashReady)
+      : t(canDash ? "ready" : "lockedMove"));
+  $("slamTime").textContent =
+    now < c.recover
+      ? t("recover") + "   " + time(c.recover)
+      : t("slam") +
+        "   " +
+        (now < c.slamReady
+          ? time(c.slamReady)
+          : t(c.queued ? "queued" : canSlam ? "ready" : "lockedMove"));
+  if (!range.held) $("keys").textContent = t("combatKeys");
+  if (!p.practice) return;
+  let guide = "guide" + c.lesson;
+  if (range.held) guide = "guideDrop";
+  else if (c.queued || c.slammed) guide = "guideSlam";
+  else if (c.lesson === 5 && p.bots[1].hp) guide = "guide5";
+  else if (c.airShift || c.waiting || (g.form === 2 && c.airborne(g)))
+    guide = "guide4";
+  else if (c.airborne(g)) guide = "guide3";
+  else if (!range.cells && !c.lesson) guide = "guideCharge";
+  else if (g.form !== 1 || !p.bots[0].hp) guide = "guideRetry";
+  $("training").textContent = t(guide);
+}
 function frame(now: number) {
   const delta = clamp((now - prev) / 1000, 0, 0.1);
   prev = now;
@@ -645,11 +796,15 @@ function frame(now: number) {
     pin.hidden = yard || distance < 1.8 || nearLine || !!air;
     const battle = g.patrol;
     if (battle.near(g, sight()))
-      $("toast").textContent = t(g.form === 1 ? "startPatrol" : "human");
+      $("toast").textContent = t(g.form === 1 ? "choose" : "human");
+    $("combo").hidden = !battle.active || !!battle.outside;
     if (battle.active) {
       pin.hidden = true;
       $("clock").textContent =
-        t("patrol") + "   /   " + battle.time.toFixed(1) + " s";
+        t(battle.practice ? "practice" : "patrol") +
+        "   /   " +
+        (battle.time - (battle.practice ? 2 : 0)).toFixed(1) +
+        " s";
       $("objective").textContent =
         t("hp") +
         " " +
@@ -672,6 +827,7 @@ function frame(now: number) {
                     ? "power"
                     : "combat",
             );
+      if (!battle.outside) combatHud();
       if (range.barrel && !air) $("challenge").textContent = t("disabled");
     } else if (inside(g) && g.x < 29)
       $("training").textContent = t("patrol") + "  •  E";
