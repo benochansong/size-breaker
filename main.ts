@@ -1,146 +1,477 @@
-import {Range} from './range.ts'
-import {training,impact,sight,clearRange} from './training.ts'
-import * as T from 'three'
-import {Game,dt,clamp} from './game.ts'
-import {scene,renderer,cam,renderWorld,box,steel,orange} from './world.ts'
-const $=(id:string)=>document.getElementById(id)!
-const canvas=renderer.domElement,menu=document.querySelector('main')!
-let range=new Range(),picked:ReturnType<Range['candidate']>
-let g=new Game(),mode='title',ko=localStorage.lang==='ko',sound=localStorage.audio!=='off',shake=localStorage.shake!=='off'
-const strings:Record<string,string[]>={
-pick:['E  Pick up','E  집기'],drop:['E  Put down','E  내려놓기'],blocked:['Not enough room ahead','앞 공간이 좁습니다'],training:['Optional training · Targets','선택 훈련 · 표적'],power:['Power','충전'],score:['Targets hit','명중한 표적'],throw:['RMB  Aim  ·  Hold LMB to charge, release to throw  ·  E  Put down  ·  Esc  Pause  ·  R  Reset','우클릭 조준  ·  좌클릭 길게 충전 후 놓아 투척  ·  E 내려놓기  ·  Esc 일시정지  ·  R 초기화'],
-play:['Play','시작'],pause:['PAUSED','일시정지'],resume:['Resume','계속하기'],win:['EXTRACTED','탈출 성공'],again:['Retry','다시 하기'],
-space:['Move to a wider area','더 넓은 곳으로 이동하세요'],near:['Move closer to the terminal','단말기에 접근하세요'],human:['Switch to HUMAN • 2','2번으로 HUMAN 전환'],open:['Shield disabled','방어막 해제'],locked:['Locked • Enter the MICRO vent','잠금 유지 · MICRO 정비구로 진입하세요'],titan:['Switch to TITAN • 3','3번으로 TITAN 전환'],crack:['Armor cracked • One more hit','장갑 균열 · 한 번 더 타격하세요'],
-vent:['Enter the vent as MICRO • 1','1번 MICRO로 정비구 침투'],terminal:['Disable shield • HUMAN + E','HUMAN으로 단말기 작동 · E'],gate:['Break Gate 07 • TITAN + LMB','TITAN으로 07번 문 파괴 · 좌클릭'],exit:['Return to the exit pad','탈출 패드로 귀환'],
-keys:['WASD  Move    ·    Mouse  Look    ·    Space  Jump    ·    E  Use    ·    LMB  Punch    ·    Esc  Pause    ·    R  Reset','WASD 이동  ·  마우스 시점  ·  Space 점프  ·  E 작동  ·  좌클릭 주먹  ·  Esc 일시정지  ·  R 초기화'],
-use:['E   Disable shield','E   방어막 해제'],audio:['Sound','소리'],shake:['Shake','흔들림'],changes:['Size changes','변신 횟수'],time:['Time','소요 시간'],error:['Click again to capture mouse','다시 클릭해 마우스를 잠그세요']}
-const t=(k:string)=>strings[k]?.[+ko]??k
-let audio:AudioContext|undefined,master:GainNode,hum:GainNode
-function init(){
- if(!audio){audio=new AudioContext();master=audio.createGain();master.connect(audio.destination)
- hum=audio.createGain();hum.gain.value=0;hum.connect(master);const o=audio.createOscillator();o.type='triangle';o.frequency.value=59;o.connect(hum);o.start()}
- master.gain.value=+sound;void audio.resume()
+import { challenge } from "./challenge.ts";
+import { Range } from "./range.ts";
+import { training, impact, sight, clearRange } from "./training.ts";
+import * as T from "three";
+import { Game, dt, clamp } from "./game.ts";
+import {
+  scene,
+  renderer,
+  cam,
+  renderWorld,
+  box,
+  steel,
+  orange,
+} from "./world.ts";
+const $ = (id: string) => document.getElementById(id)!;
+const canvas = renderer.domElement,
+  menu = document.querySelector("main")!;
+let range = new Range(),
+  picked: ReturnType<Range["candidate"]>;
+let g = new Game(),
+  mode = "title",
+  ko = localStorage.lang === "ko",
+  sound = localStorage.audio !== "off",
+  shake = localStorage.shake !== "off";
+const strings: Record<string, string[]> = {
+  glove: ["GLOVE", "장갑"],
+  tight: ["Not enough space", "공간 부족"],
+  empty: ["Glove recharging", "장갑 충전 중"],
+  early: [
+    "Grow the stone after it clears the ring",
+    "고리를 통과한 뒤 확대하세요",
+  ],
+  late: ["Press F before impact", "장갑판에 닿기 전에 F를 누르세요"],
+  center: ["Aim through the center of the ring", "고리 중앙으로 던지세요"],
+  miss: ["Aim higher at full charge", "최대 충전 후 조금 높게 조준하세요"],
+  victory: ["Through the Ring complete", "고리 너머 성공"],
+  now: ["F NOW", "지금 F"],
+  ring: ["THROUGH THE RING", "고리 너머"],
+  done: ["Complete", "성공"],
+  skip: ["Incomplete", "미완료"],
+  shrink: ["Q Shrink", "Q 축소"],
+  grow: ["F Enlarge", "F 확대"],
+  find: ["Aim at the crate with RMB", "빈손 우클릭으로 상자 조준"],
+  fetch: ["Get a stone from RANGE", "RANGE에서 돌 집기"],
+  line: ["At the + line, aim at the teal diamond", "+ 선에서 청록 마름모 조준"],
+  air: ["F Enlarge", "F 공중 확대"],
+  pick: ["E  Pick up", "E  집기"],
+  drop: ["E  Put down", "E  내려놓기"],
+  blocked: ["Not enough room ahead", "앞 공간이 좁습니다"],
+  training: ["Optional training · Targets", "선택 훈련 · 표적"],
+  power: ["Power", "충전"],
+  score: ["Targets hit", "명중한 표적"],
+  throw: [
+    "RMB  Aim  ·  Hold LMB to charge, release to throw  ·  E  Put down  ·  Esc  Pause  ·  R  Reset",
+    "우클릭 조준  ·  좌클릭 길게 충전 후 놓아 투척  ·  E 내려놓기  ·  Esc 일시정지  ·  R 초기화",
+  ],
+  play: ["Play", "시작"],
+  pause: ["PAUSED", "일시정지"],
+  resume: ["Resume", "계속하기"],
+  win: ["EXTRACTED", "탈출 성공"],
+  again: ["Retry", "다시 하기"],
+  space: ["Move to a wider area", "더 넓은 곳으로 이동하세요"],
+  near: ["Move closer to the terminal", "단말기에 접근하세요"],
+  human: ["Switch to HUMAN • 2", "2번으로 HUMAN 전환"],
+  open: ["Shield disabled", "방어막 해제"],
+  locked: [
+    "Locked • Enter the MICRO vent",
+    "잠금 유지 · MICRO 정비구로 진입하세요",
+  ],
+  titan: ["Switch to TITAN • 3", "3번으로 TITAN 전환"],
+  crack: ["Armor cracked • One more hit", "장갑 균열 · 한 번 더 타격하세요"],
+  vent: ["Enter the vent as MICRO • 1", "1번 MICRO로 정비구 침투"],
+  terminal: ["Disable shield • HUMAN + E", "HUMAN으로 단말기 작동 · E"],
+  gate: ["Break Gate 07 • TITAN + LMB", "TITAN으로 07번 문 파괴 · 좌클릭"],
+  exit: ["Return to the exit pad", "탈출 패드로 귀환"],
+  keys: [
+    "WASD  Move    ·    Mouse  Look    ·    Space  Jump    ·    E  Use    ·    LMB  Punch    ·    Esc  Pause    ·    R  Reset",
+    "WASD 이동  ·  마우스 시점  ·  Space 점프  ·  E 작동  ·  좌클릭 주먹  ·  Esc 일시정지  ·  R 초기화",
+  ],
+  use: ["E   Disable shield", "E   방어막 해제"],
+  audio: ["Sound", "소리"],
+  shake: ["Shake", "흔들림"],
+  changes: ["Size changes", "변신 횟수"],
+  time: ["Time", "소요 시간"],
+  error: ["Click again to capture mouse", "다시 클릭해 마우스를 잠그세요"],
+};
+const t = (k: string) => strings[k]?.[+ko] ?? k;
+let audio: AudioContext | undefined, master: GainNode, hum: GainNode;
+function init() {
+  if (!audio) {
+    audio = new AudioContext();
+    master = audio.createGain();
+    master.connect(audio.destination);
+    hum = audio.createGain();
+    hum.gain.value = 0;
+    hum.connect(master);
+    const o = audio.createOscillator();
+    o.type = "triangle";
+    o.frequency.value = 59;
+    o.connect(hum);
+    o.start();
+  }
+  master.gain.value = +sound;
+  void audio.resume();
 }
-const playing=new Set<OscillatorNode>()
-function tone(freq:number,duration=.26,vol=.16,type:OscillatorType='sine'){
- if(!audio||!sound)return
- const a=audio,o=a.createOscillator(),gain=a.createGain(),now=a.currentTime
- o.type=type;o.frequency.setValueAtTime(freq,now);o.frequency.exponentialRampToValueAtTime(freq*.43,now+duration);gain.gain.setValueAtTime(vol,now);gain.gain.exponentialRampToValueAtTime(.001,now+duration)
- playing.add(o);o.onended=()=>playing.delete(o);o.connect(gain);gain.connect(master);o.start();o.stop(now+duration)
+const playing = new Set<OscillatorNode>();
+function tone(
+  freq: number,
+  duration = 0.26,
+  vol = 0.16,
+  type: OscillatorType = "sine",
+) {
+  if (!audio || !sound) return;
+  const a = audio,
+    o = a.createOscillator(),
+    gain = a.createGain(),
+    now = a.currentTime;
+  o.type = type;
+  o.frequency.setValueAtTime(freq, now);
+  o.frequency.exponentialRampToValueAtTime(freq * 0.43, now + duration);
+  gain.gain.setValueAtTime(vol, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+  playing.add(o);
+  o.onended = () => playing.delete(o);
+  o.connect(gain);
+  gain.connect(master);
+  o.start();
+  o.stop(now + duration);
 }
-const parts=Array.from({length:54},(_,i)=>({m:box(scene,i<12?steel:0xe1ba90,0,0,0,1,1,1),v:new T.Vector3(),life:0}))
-function fx(e:string){
- if(e==='ping'){impact(range);tone(1320,.4,.18,'triangle');tone(1950,.31)}
- if(e==='pick')tone(610,.14)
- if(e==='complete'){tone(1550,.84);tone(2100,.7)}
- if(e==='break'||e==='step'){
- tone(e==='step'?82:98,.65,.55,'triangle')
- parts.forEach(({m,v},i)=>{
- if(e==='step'&&i<42)return
- const panel=i<12
- m.position.set(e==='step'?g.x:panel?(i%4-1.5)*3:Math.random()*12-6,e==='step'?.1:panel?Math.floor(i/4)*4.6+2.3:1,e==='step'?g.z:0)
- m.scale.setScalar(.1+Math.random()*.55);if(panel)m.scale.set(2.97,4.55,.52)
- v.set((Math.random()-.5)*10,Math.random()*6,(Math.random()-.5)*14);parts[i].life=panel?1.4:.55;m.rotation.set(0,0,0)
- })
- }
- if(['block','metal','break'].includes(e)){tone(324,.61,.24,'triangle');tone(805,.45,.13)}
- if(e==='shift')tone(540,.36)
- if(e==='open'||e==='win'){tone(1320,.65);tone(990,.72)}
- if(e==='swing')tone(155,.18)
+const parts = Array.from({ length: 54 }, (_, i) => ({
+  m: box(scene, i < 12 ? steel : 0xe1ba90, 0, 0, 0, 1, 1, 1),
+  v: new T.Vector3(),
+  life: 0,
+}));
+function fx(e: string) {
+  if (e === "through") tone(1590, 0.21);
+  if (e === "grow" || e === "impact" || e === "armor")
+    tone(96, 0.52, 0.46, "triangle");
+  if (e === "armor") {
+    tone(642, 0.55);
+    tone(1230, 0.5);
+  }
+  if (e === "ping") {
+    impact(range);
+    tone(1320, 0.4, 0.18, "triangle");
+    tone(1950, 0.31);
+  }
+  if (e === "pick") tone(610, 0.14);
+  if (e === "complete") {
+    tone(1550, 0.84);
+    tone(2100, 0.7);
+  }
+  if (e === "break" || e === "step") {
+    tone(e === "step" ? 82 : 98, 0.65, 0.55, "triangle");
+    parts.forEach(({ m, v }, i) => {
+      if (e === "step" && i < 42) return;
+      const panel = i < 12;
+      m.position.set(
+        e === "step"
+          ? g.x
+          : panel
+            ? ((i % 4) - 1.5) * 3
+            : Math.random() * 12 - 6,
+        e === "step" ? 0.1 : panel ? Math.floor(i / 4) * 4.6 + 2.3 : 1,
+        e === "step" ? g.z : 0,
+      );
+      m.scale.setScalar(0.1 + Math.random() * 0.55);
+      if (panel) m.scale.set(2.97, 4.55, 0.52);
+      v.set(
+        (Math.random() - 0.5) * 10,
+        Math.random() * 6,
+        (Math.random() - 0.5) * 14,
+      );
+      parts[i].life = panel ? 1.4 : 0.55;
+      m.rotation.set(0, 0, 0);
+    });
+  }
+  if (["block", "metal", "break"].includes(e)) {
+    tone(324, 0.61, 0.24, "triangle");
+    tone(805, 0.45, 0.13);
+  }
+  if (e === "shift") tone(540, 0.36);
+  if (e === "open" || e === "win") {
+    tone(1320, 0.65);
+    tone(990, 0.72);
+  }
+  if (e === "swing") tone(155, 0.18);
 }
-const keys=new Set<string>()
-function clear(){keys.clear();range.cancel()}
-function show(){
- const end=mode==='win',title=mode==='title'
- menu.hidden=mode==='run';$('hud').hidden=!menu.hidden
- menu.classList.toggle('short',!title)
- document.documentElement.lang=ko?'ko':'en'
- if(!title)document.querySelector('h1')!.textContent=t(mode)
- $('play').textContent=t(title?'play':end?'again':'resume')
- $('result').innerHTML=end?t('time')+' '+g.time.toFixed(2)+' s<br>'+t('changes')+' '+g.changes+'<br>'+t('score')+' '+range.scored.size+'/3':''
- for(const [id,on] of [['audio',sound],['shake',shake]] as const)$(id).textContent=t(id)+' '+(ko?(on?'켜짐':'꺼짐'):(on?'ON':'OFF'))
- $('ko').className=ko?'active':'';$('en').className=!ko?'active':''
- $('keys').textContent=t('keys')
+const keys = new Set<string>();
+function clear() {
+  keys.clear();
+  range.cancel();
 }
-for(const id of ['ko','en','audio','shake'])$(id).onclick=()=>{
- if(id==='audio'){sound=!sound;localStorage.audio=sound?'on':'off';if(audio)master.gain.value=+sound}
- else if(id==='shake'){shake=!shake;localStorage.shake=shake?'on':'off'}
- else{localStorage.lang=id;ko=id==='ko'}
- show()
+function show() {
+  const end = mode === "win",
+    title = mode === "title";
+  menu.hidden = mode === "run";
+  $("hud").hidden = !menu.hidden;
+  menu.classList.toggle("short", !title);
+  document.documentElement.lang = ko ? "ko" : "en";
+  if (!title) document.querySelector("h1")!.textContent = t(mode);
+  $("play").textContent = t(title ? "play" : end ? "again" : "resume");
+  $("result").innerHTML = end
+    ? t("time") +
+      " " +
+      g.time.toFixed(2) +
+      " s<br>" +
+      t("changes") +
+      " " +
+      g.changes +
+      "<br>" +
+      t("score") +
+      " " +
+      range.scored.size +
+      "/3<br>" +
+      t("ring") +
+      " · " +
+      t(g.broken ? "done" : "skip")
+    : "";
+  for (const [id, on] of [
+    ["audio", sound],
+    ["shake", shake],
+  ] as const)
+    $(id).textContent =
+      t(id) + " " + (ko ? (on ? "켜짐" : "꺼짐") : on ? "ON" : "OFF");
+  $("ko").className = ko ? "active" : "";
+  $("en").className = !ko ? "active" : "";
+  $("keys").textContent = t("keys");
 }
-function reset(){clear();range=new Range();picked=undefined;clearRange();g=new Game();for(const p of parts)p.life=0;bank=0;for(const o of playing)o.stop();playing.clear();if(audio)hum.gain.value=0}
-$('play').onclick=()=>{init();canvas.requestPointerLock()?.catch(()=>{$('result').textContent=t('error')})}
-function pause(){
- if(mode!=='run')return
- mode='pause';clear();show();document.exitPointerLock();void audio?.suspend()
+for (const id of ["ko", "en", "audio", "shake"])
+  $(id).onclick = () => {
+    if (id === "audio") {
+      sound = !sound;
+      localStorage.audio = sound ? "on" : "off";
+      if (audio) master.gain.value = +sound;
+    } else if (id === "shake") {
+      shake = !shake;
+      localStorage.shake = shake ? "on" : "off";
+    } else {
+      localStorage.lang = id;
+      ko = id === "ko";
+    }
+    show();
+  };
+function reset() {
+  clear();
+  range = new Range();
+  picked = undefined;
+  clearRange();
+  g = new Game();
+  for (const p of parts) p.life = 0;
+  bank = 0;
+  for (const o of playing) o.stop();
+  playing.clear();
+  if (audio) hum.gain.value = 0;
 }
-document.onpointerlockchange=()=>{
- if(document.pointerLockElement===canvas){if(mode==='win')reset();clear();mode='run';show()}
- else pause()
+$("play").onclick = () => {
+  init();
+  canvas.requestPointerLock()?.catch(() => {
+    $("result").textContent = t("error");
+  });
+};
+function pause() {
+  if (mode !== "run") return;
+  mode = "pause";
+  clear();
+  show();
+  document.exitPointerLock();
+  void audio?.suspend();
 }
-window.onblur=pause
-window.onkeydown=e=>{
- if(e.repeat)return
- if(mode!=='run'){if(e.code==='KeyR'&&mode!=='title'){reset();mode='pause';show();void audio?.suspend()}return}
- if(e.code==='Escape')return pause()
- if(e.code==='KeyR')return reset()
- keys.add(e.code)
- if(e.code==='KeyE'){range.use(g,picked);picked=undefined;return}
- g.action(e.code)
- if(g.shift&&range.held)range.drop(g)
+document.onpointerlockchange = () => {
+  if (document.pointerLockElement === canvas) {
+    if (mode === "win") reset();
+    clear();
+    mode = "run";
+    show();
+  } else pause();
+};
+window.onblur = pause;
+window.onkeydown = (e) => {
+  if (e.repeat) return;
+  if (mode !== "run") {
+    if (e.code === "KeyR" && mode !== "title") {
+      reset();
+      mode = "pause";
+      show();
+      void audio?.suspend();
+    }
+    return;
+  }
+  if (e.code === "Escape") return pause();
+  if (e.code === "KeyR") return reset();
+  keys.add(e.code);
+  if (e.code === "KeyF" || e.code === "KeyQ") {
+    range.glove(g, e.code, range.selected(g, cam.position, sight()));
+    return;
+  }
+  if (e.code === "KeyE") {
+    range.use(g, picked);
+    picked = undefined;
+    return;
+  }
+  g.action(e.code);
+  if (g.shift) {
+    range.drop(g);
+    range.cancel();
+  }
+};
+window.onkeyup = (e) => keys.delete(e.code);
+document.onmousemove = (e) => {
+  if (mode === "run") {
+    g.yaw -= e.movementX * 0.0024;
+    g.pitch = clamp(g.pitch + e.movementY * 0.0024, -1.2, 1.21);
+  }
+};
+canvas.oncontextmenu = (e) => e.preventDefault();
+canvas.onmousedown = (e) => {
+  if (mode !== "run") return;
+  if (!e.button) range.down(g);
+  if (e.button === 2 && g.form === 1 && !g.shift) range.aiming = true;
+};
+window.onmouseup = (e) => {
+  if (mode !== "run") return;
+  if (!e.button) range.up(g, cam.position, sight());
+  if (e.button === 2) range.aiming = false;
+};
+let prev = performance.now(),
+  bank = 0;
+function frame(now: number) {
+  const delta = Math.min(0.1, (now - prev) / 1000);
+  prev = now;
+  if (mode === "run") {
+    bank += delta;
+    const held = (k: string) => +keys.has("Key" + k);
+    while (bank >= dt) {
+      g.tick(held("D") - held("A"), held("W") - held("S"));
+      range.tick(g);
+      bank -= dt;
+      g.events.splice(0).forEach(fx);
+      for (const p of parts)
+        if (p.life > 0) {
+          p.life -= dt;
+          p.v.y -= 18 * dt;
+          p.m.position.addScaledVector(p.v, dt);
+          p.m.rotation.x += dt * 3;
+          p.m.rotation.z += dt;
+        }
+    }
+    if (hum) hum.gain.value = g.form === 0 && g.stage !== 3 ? 0.045 : 0;
+    if (g.stage === 3) {
+      mode = "win";
+      show();
+      document.exitPointerLock();
+      clear();
+    }
+  }
+  for (const p of parts) p.m.visible = p.life > 0;
+  renderWorld(g, mode === "title", range.zoom);
+  picked = training(g, range, mode === "run" ? delta : 0);
+  if (mode !== "run") challenge(g, range, false);
+  if (mode === "run") {
+    const selected = range.selected(g, cam.position, sight());
+    challenge(g, range, selected);
+    const current = range.current(g);
+    const air = current && g.form === 1 && !g.shift;
+    const ready = air && range.clearSpace(g, current.p);
+    const hint = (idx: number, key: string) =>
+      t(key) + (range.canResize(g, idx) && range.cells ? "" : " ×");
+    const nearLine = g.x < -9.5 && g.z > 14 && g.form === 1;
+    $("glove").innerHTML =
+      t("glove") +
+      "　" +
+      "◆".repeat(range.cells) +
+      "◇".repeat(2 - range.cells) +
+      '　<progress max="3" value="' +
+      (range.cells === 2 ? 3 : range.regen) +
+      '"></progress>';
+    $("challenge").innerHTML = air
+      ? (ready && current.through && range.cells
+          ? t("now")
+          : t("air") + (ready && range.cells ? "" : " ×")) +
+        "　" +
+        (1 - current.age).toFixed(2) +
+        " s"
+      : selected
+        ? hint(g.level - 1, "shrink") + "　" + hint(g.level + 1, "grow")
+        : nearLine
+          ? t("ring") +
+            "<br>" +
+            t(
+              g.broken
+                ? "done"
+                : g.level === 2
+                  ? "find"
+                  : range.held
+                    ? "line"
+                    : "fetch",
+            )
+          : g.x < -5 && g.z > 14 && g.z < 20 && g.form === 1
+            ? "↙ " + t("ring")
+            : "";
+    if (shake)
+      cam.position.y +=
+        Math.sin(now) *
+        (g.freeze * 1.5 + Math.max(0, 0.12 - range.breakAge) * 0.4);
+    const goal =
+      g.stage === 2
+        ? "exit"
+        : g.stage === 1
+          ? "gate"
+          : g.passed
+            ? "terminal"
+            : "vent";
+    $("objective").textContent =
+      t(goal) + (g.stage === 1 ? "   " + g.hits + "/2" : "");
+    $("clock").textContent = "GATE 07   /   " + g.time.toFixed(1) + " s";
+    $("toast").textContent =
+      g.ttl > 0
+        ? t(g.msg)
+        : !g.stage && g.near
+          ? t(g.form === 1 ? "use" : "human")
+          : picked
+            ? t("pick")
+            : range.held
+              ? t("drop")
+              : "";
+    $("training").textContent =
+      g.x < -3.4 && g.z > 1 && g.z < 21
+        ? t("training") + " " + range.scored.size + "/3"
+        : "";
+    $("keys").textContent = t(range.held ? "throw" : "keys");
+    $("hud").classList.toggle("holding", !!range.held);
+    $("power").hidden = range.charge === null;
+    $("power").firstElementChild!.setAttribute(
+      "style",
+      "width:" + range.power * 100 + "%",
+    );
+    $("power").lastElementChild!.textContent =
+      t("power") + " " + Math.round(range.power * 100) + "%";
+    const p = new T.Vector3(
+      ...{
+        vent: [9, 0.15, g.z > 1.2 ? 1.1 : -1.3],
+        terminal: [9, 1.65, -4],
+        gate: [0, 7, -1],
+        exit: [0, 0.4, 21],
+      }[goal],
+    );
+    const distance = p.distanceTo(new T.Vector3(g.x, g.y, g.z));
+    const pin = $("pin");
+    p.project(cam);
+    pin.textContent =
+      (p.z > 1 ? (p.x > 0 ? "◀ " : "▶ ") : "◆ ") + distance.toFixed(1) + " m";
+    pin.style.left =
+      clamp(p.z > 1 ? (p.x > 0 ? 5 : 95) : 50 + p.x * 50, 5, 95) + "%";
+    pin.style.top =
+      clamp(p.z > 1 ? 47 : (goal === "vent" ? 56 : 45) - p.y * 50, 19, 70) +
+      "%";
+    pin.hidden = distance < 1.8 || nearLine || !!air;
+    const sizes = ["MICRO", "HUMAN", "TITAN"]
+      .map(
+        (k, i) =>
+          '<span class="' +
+          (g.target === i ? "active" : "") +
+          '">' +
+          (i + 1) +
+          "　" +
+          k +
+          "</span>",
+      )
+      .join("");
+    if ($("sizes").innerHTML !== sizes) $("sizes").innerHTML = sizes;
+  }
+  renderer.render(scene, cam);
+  requestAnimationFrame(frame);
 }
-window.onkeyup=e=>keys.delete(e.code)
-document.onmousemove=e=>{if(mode==='run'){g.yaw-=e.movementX*.0024;g.pitch=clamp(g.pitch+e.movementY*.0024,-1.2,1.21)}}
-canvas.oncontextmenu=e=>e.preventDefault()
- canvas.onmousedown=e=>{
- if(mode!=='run')return
- if(!e.button)range.down(g)
- if(e.button===2&&range.held)range.aiming=true
- }
- window.onmouseup=e=>{
- if(mode!=='run')return
- if(!e.button)range.up(g,cam.position,sight())
- if(e.button===2)range.aiming=false
- }
-let prev=performance.now(),bank=0
-function frame(now:number){
- const delta=Math.min(.1,(now-prev)/1000);prev=now
- if(mode==='run'){
- bank+=delta
- const held=(k:string)=>+keys.has('Key'+k)
- while(bank>=dt){
- g.tick(held('D')-held('A'),held('W')-held('S'));range.tick(g);bank-=dt
- g.events.splice(0).forEach(fx)
- for(const p of parts)if(p.life>0){p.life-=dt;p.v.y-=18*dt;p.m.position.addScaledVector(p.v,dt);p.m.rotation.x+=dt*3;p.m.rotation.z+=dt}
- }
- if(hum)hum.gain.value=g.form===0?.045:0
- if(g.stage===3){mode='win';show();document.exitPointerLock();clear()}
- }
- for(const p of parts)p.m.visible=p.life>0
- renderWorld(g,mode==='title',range.zoom)
- picked=training(g,range,mode==='run'?delta:0)
- if(mode==='run'){
- if(shake&&g.freeze)cam.position.y+=Math.sin(now)*g.freeze*1.5
- const goal=g.stage===2?'exit':g.stage===1?'gate':g.passed?'terminal':'vent'
- $('objective').textContent=t(goal)+(g.stage===1?'   '+g.hits+'/2':'')
- $('clock').textContent='GATE 07   /   '+g.time.toFixed(1)+' s'
- $('toast').textContent=g.ttl>0?t(g.msg):!g.stage&&g.near?t(g.form===1?'use':'human'):picked?t('pick'):range.held?t('drop'):''
- $('training').textContent=g.x< -3.4&&g.z>1&&g.z<21?t('training')+' '+range.scored.size+'/3':''
- $('keys').textContent=t(range.held?'throw':'keys')
- $('hud').classList.toggle('holding',!!range.held)
- $('power').hidden=range.charge===null
- $('power').firstElementChild!.setAttribute('style','width:'+range.power*100+'%')
- $('power').lastElementChild!.textContent=t('power')+' '+Math.round(range.power*100)+'%'
- const p=new T.Vector3(...({vent:[9,.15,g.z>1.2?1.1:-1.3],terminal:[9,1.65,-4],gate:[0,7,-1],exit:[0,.4,21]}[goal]))
- const distance=p.distanceTo(new T.Vector3(g.x,g.y,g.z))
- const pin=$('pin');p.project(cam)
- pin.textContent=(p.z>1?(p.x>0?'◀ ':'▶ '):'◆ ')+distance.toFixed(1)+' m'
- pin.style.left=clamp(p.z>1?(p.x>0?5:95):50+p.x*50,5,95)+'%'
- pin.style.top=clamp(p.z>1?47:(goal==='vent'?56:45)-p.y*50,19,70)+'%'
- pin.hidden=distance<1.8
- const sizes=['MICRO','HUMAN','TITAN'].map((k,i)=>'<span class="'+(g.target===i?'active':'')+'">'+(i+1)+'　'+k+'</span>').join('')
- if($('sizes').innerHTML!==sizes)$('sizes').innerHTML=sizes
- }
- renderer.render(scene,cam);requestAnimationFrame(frame)
-}
-show();requestAnimationFrame(frame)
+show();
+requestAnimationFrame(frame);

@@ -1,99 +1,233 @@
-export const forms=[
- {h:.09,r:.022,s:1.3,j:.04,d:.24,a:.1},
- {h:1.8,r:.36,s:5.5,j:1,d:4.2,a:1.8},
- {h:10.8,r:2.1,s:10,j:2,d:16,a:6}]
-export const dt=1/120
-export const door=[0,0,0,12,14,2]
-export const cargo=[[-17,0,9,8,3,3],[17,0,18,8,3,3],[-16,0,-12,8,3,3],[17,0,-18,8,6,3],[-17,0,-23,8,3,3]]
-export const lift=[15,0,6,2,2.8,4]
-export const consoleBox=[9,0,-4,.84,1.5,.68]
-export const walls=[[-14,0,0,16,16,2],[7.3,0,0,2.6,16,2],[15.7,0,0,12.6,16,2],[9,.18,0,.8,15.82,2],[0,14,0,12,2,2],
- ...[-1,1].flatMap(i=>[[i*23,0,0,2,16,60],[0,0,i*29,44,16,2]])]
-export const cover=[-8,0,5.4,2.8,1.78,.43], rack=[-6.6,0,15.7,1.86,.72,.56]
-export const solids=[[-4.35,0,14.3,2,.56,.36],cover,rack,...walls,...cargo,lift,consoleBox]
-export const clamp=(n:number,l:number,h:number)=>Math.max(l,Math.min(n,h))
-export class Game{
- x=0;y=0;z=16;vy=0;yaw=0;pitch=-.065;face=0;form=1;target=1;shift=0;changes=0
- stage=0;passed=false;hits=0;time=0;freeze=0;attack=0;stride=0;moving=false
- msg='';ttl=0;events:string[]=[]
- get body(){
- let a=forms[this.form],b=forms[this.target],t=this.shift/.3
- t=t*t*(3-2*t)
- return {h:a.h+(b.h-a.h)*t,r:a.r+(b.r-a.r)*t,d:a.d+(b.d-a.d)*t}
- }
- get blocks(){return this.stage<2?[...solids,door]:solids}
- get near(){return Math.hypot(this.x-9,this.z+4,this.y)<=2}
- note(key:string){this.msg=key;this.ttl=2}
- fits(x:number,y:number,z:number,{h,r}=this.body){
- return !this.blocks.some(([cx,b,cz,w,H,d])=>y<b+H&&y+h>b&&Math.max(0,Math.abs(cx-x)-w/2)**2+Math.max(0,Math.abs(cz-z)-d/2)**2<r*r)
- }
- action(key:string){
- if(this.stage===3||this.shift||this.freeze||this.attack)return
- const i=['Digit1','Digit2','Digit3'].indexOf(key)
- if(i>=0&&i!==this.form){
- if(!this.fits(this.x,this.y,this.z,forms[i]))return this.note('space')
- this.target=i;this.shift=.000001;this.events.push('shift');this.ttl=0
- }
- if(key==='Space'&&!this.vy&&(!this.y||!this.fits(this.x,this.y-.0001,this.z)))this.vy=Math.sqrt(2*22*forms[this.form].j)
- if(key==='KeyE'&&!this.stage){
- if(!this.near)return this.note('near')
- if(this.form!==1)return this.note('human')
- this.stage=1;this.events.push('open');this.note('open')
- }
- if(key==='hit'){this.attack=.5;this.face=this.yaw;this.events.push('swing')}
- }
- strike(){
- if(this.stage>=2)return
- const dx=clamp(this.x,-6,6)-this.x,dz=clamp(this.z,-1,1)-this.z
- const dist=Math.hypot(dx,dz)
- if(dist>forms[this.form].a||(-Math.sin(this.yaw)*dx-Math.cos(this.yaw)*dz)<.65*dist)return
- if(!this.stage){this.events.push('block');return this.note('locked')}
- if(this.form!==2)return this.note('titan')
- this.hits++;this.freeze=this.hits===2?.115:.045
- if(this.hits===2){this.stage=2;this.events.push('break');this.ttl=0}
- else{this.events.push('metal');this.note('crack')}
- }
- tick(right=0,forward=0){
- if(this.stage===3)return
- this.time+=dt;this.ttl-=dt
- if(this.freeze>0){this.freeze=Math.max(0,this.freeze-dt);return}
- this.moving=false
- if(this.shift){
- this.shift+=dt
- if(this.shift>=.3){this.form=this.target;this.shift=0;this.changes++}
- return
- }
- if(this.attack){
- const prev=this.attack;this.attack=Math.max(0,prev-dt)
- if(prev>.28&&this.attack<=.28)this.strike()
- this.face=this.yaw
- }
- const f=forms[this.form],len=Math.hypot(right,forward)
- const angle=this.yaw+Math.atan2(-right,forward)
- const steps=Math.ceil(f.s*dt/f.r),v=f.s*dt/steps
- if(len&&!this.attack)this.face=angle
- const oldX=this.x,oldZ=this.z
- for(let i=0;i<steps;i++){
- const x=this.x-Math.sin(angle)*v,z=this.z-Math.cos(angle)*v
- if(len&&this.fits(x,this.y,this.z))this.x=x
- if(len&&this.fits(this.x,this.y,z))this.z=z
- const y=this.y+this.vy*dt/steps-11*(dt/steps)**2
- this.vy-=22*dt/steps
- if(y<=0){this.y=0;this.vy=0}
- else if(this.fits(this.x,y,this.z))this.y=y
- else {
-if(this.vy<0)for(const [cx,b,cz,w,H,D] of this.blocks)if(b+H<=this.y&&b+H>=y&&Math.max(0,Math.abs(cx-this.x)-w/2)**2+Math.max(0,Math.abs(cz-this.z)-D/2)**2<f.r*f.r)this.y=b+H
-this.vy=0
-}
- }
- const travel=Math.hypot(this.x-oldX,this.z-oldZ)
- this.moving=travel>0
- if(this.moving&&!this.y){
- const prev=Math.floor(this.stride/Math.PI)
- this.stride+=travel/f.h*5
- if(this.form===2&&Math.floor(this.stride/Math.PI)>prev)this.events.push('step')
- }
- if(this.z< -1.02)this.passed=true
- if(this.stage===2&&Math.hypot(this.x,this.z-21)<=3&&this.y===0){this.stage=3;this.events.push('win')}
- }
+import { armor, stand, crateAt } from "./lane.ts";
+export const forms = [
+  { h: 0.09, r: 0.022, s: 1.3, j: 0.04, d: 0.24, a: 0.1 },
+  { h: 1.8, r: 0.36, s: 5.5, j: 1, d: 4.2, a: 1.8 },
+  { h: 10.8, r: 2.1, s: 10, j: 2, d: 16, a: 6 },
+];
+export const dt = 1 / 120;
+export const door = [0, 0, 0, 12, 14, 2];
+export const cargo = [
+  [-17, 0, 9, 8, 3, 3],
+  [17, 0, 18, 8, 3, 3],
+  [-16, 0, -12, 8, 3, 3],
+  [17, 0, -18, 8, 6, 3],
+  [-17, 0, -23, 8, 3, 3],
+];
+export const lift = [15, 0, 6, 2, 2.8, 4];
+export const consoleBox = [9, 0, -4, 0.84, 1.5, 0.68];
+export const walls = [
+  [-14, 0, 0, 16, 16, 2],
+  [7.3, 0, 0, 2.6, 16, 2],
+  [15.7, 0, 0, 12.6, 16, 2],
+  [9, 0.18, 0, 0.8, 15.82, 2],
+  [0, 14, 0, 12, 2, 2],
+  ...[-1, 1].flatMap((i) => [
+    [i * 23, 0, 0, 2, 16, 60],
+    [0, 0, i * 29, 44, 16, 2],
+  ]),
+];
+export const cover = [-8, 0, 5.4, 2.8, 1.78, 0.43],
+  rack = [-6.6, 0, 15.7, 1.86, 0.72, 0.56];
+export const solids = [
+  [-4.35, 0, 14.3, 2, 0.56, 0.36],
+  cover,
+  rack,
+  ...walls,
+  ...cargo,
+  lift,
+  consoleBox,
+];
+export const clamp = (n: number, l: number, h: number) =>
+  Math.max(l, Math.min(n, h));
+export class Game {
+  x = 0;
+  y = 0;
+  z = 16;
+  vy = 0;
+  yaw = 0;
+  pitch = -0.065;
+  face = 0;
+  form = 1;
+  target = 1;
+  shift = 0;
+  changes = 0;
+  stage = 0;
+  passed = false;
+  hits = 0;
+  time = 0;
+  freeze = 0;
+  attack = 0;
+  stride = 0;
+  moving = false;
+  msg = "";
+  ttl = 0;
+  events: string[] = [];
+  get body() {
+    let a = forms[this.form],
+      b = forms[this.target],
+      t = this.shift / 0.3;
+    t = t * t * (3 - 2 * t);
+    return {
+      h: a.h + (b.h - a.h) * t,
+      r: a.r + (b.r - a.r) * t,
+      d: a.d + (b.d - a.d) * t,
+    };
+  }
+  level = 2;
+  crate = crateAt(2);
+  broken = false;
+  get blocks() {
+    const blocks = [...solids, this.crate, stand];
+    if (!this.broken) blocks.push(armor);
+    if (this.stage < 2) blocks.push(door);
+    return blocks;
+  }
+  get near() {
+    return Math.hypot(this.x - 9, this.z + 4, this.y) <= 2;
+  }
+  note(key: string) {
+    this.msg = key;
+    this.ttl = 2;
+  }
+  fits(x: number, y: number, z: number, { h, r } = this.body) {
+    return !this.blocks.some(
+      ([cx, b, cz, w, H, d]) =>
+        y < b + H &&
+        y + h > b &&
+        Math.max(0, Math.abs(cx - x) - w / 2) ** 2 +
+          Math.max(0, Math.abs(cz - z) - d / 2) ** 2 <
+          r * r,
+    );
+  }
+  action(key: string) {
+    if (this.stage === 3 || this.shift || this.freeze || this.attack) return;
+    const i = ["Digit1", "Digit2", "Digit3"].indexOf(key);
+    if (i >= 0 && i !== this.form) {
+      if (!this.fits(this.x, this.y, this.z, forms[i]))
+        return this.note("space");
+      this.target = i;
+      this.shift = 0.000001;
+      this.events.push("shift");
+      this.ttl = 0;
+    }
+    if (
+      key === "Space" &&
+      !this.vy &&
+      (!this.y || !this.fits(this.x, this.y - 0.0001, this.z))
+    )
+      this.vy = Math.sqrt(2 * 22 * forms[this.form].j);
+    if (key === "KeyE" && !this.stage) {
+      if (!this.near) return this.note("near");
+      if (this.form !== 1) return this.note("human");
+      this.stage = 1;
+      this.events.push("open");
+      this.note("open");
+    }
+    if (key === "hit") {
+      this.attack = 0.5;
+      this.face = this.yaw;
+      this.events.push("swing");
+    }
+  }
+  strike() {
+    if (this.stage >= 2) return;
+    const dx = clamp(this.x, -6, 6) - this.x,
+      dz = clamp(this.z, -1, 1) - this.z;
+    const dist = Math.hypot(dx, dz);
+    if (
+      dist > forms[this.form].a ||
+      -Math.sin(this.yaw) * dx - Math.cos(this.yaw) * dz < 0.65 * dist
+    )
+      return;
+    if (!this.stage) {
+      this.events.push("block");
+      return this.note("locked");
+    }
+    if (this.form !== 2) return this.note("titan");
+    this.hits++;
+    this.freeze = this.hits === 2 ? 0.115 : 0.045;
+    if (this.hits === 2) {
+      this.stage = 2;
+      this.events.push("break");
+      this.ttl = 0;
+    } else {
+      this.events.push("metal");
+      this.note("crack");
+    }
+  }
+  tick(right = 0, forward = 0) {
+    if (this.stage === 3) return;
+    this.time += dt;
+    this.ttl -= dt;
+    if (this.freeze > 0) {
+      this.freeze = Math.max(0, this.freeze - dt);
+      return;
+    }
+    this.moving = false;
+    if (this.shift) {
+      this.shift += dt;
+      if (this.shift >= 0.3) {
+        this.form = this.target;
+        this.shift = 0;
+        this.changes++;
+      }
+      return;
+    }
+    if (this.attack) {
+      const prev = this.attack;
+      this.attack = Math.max(0, prev - dt);
+      if (prev > 0.28 && this.attack <= 0.28) this.strike();
+      this.face = this.yaw;
+    }
+    const f = forms[this.form],
+      len = Math.hypot(right, forward);
+    const angle = this.yaw + Math.atan2(-right, forward);
+    const steps = Math.ceil((f.s * dt) / f.r),
+      v = (f.s * dt) / steps;
+    if (len && !this.attack) this.face = angle;
+    const oldX = this.x,
+      oldZ = this.z;
+    for (let i = 0; i < steps; i++) {
+      const x = this.x - Math.sin(angle) * v,
+        z = this.z - Math.cos(angle) * v;
+      if (len && this.fits(x, this.y, this.z)) this.x = x;
+      if (len && this.fits(this.x, this.y, z)) this.z = z;
+      const y = this.y + (this.vy * dt) / steps - 11 * (dt / steps) ** 2;
+      this.vy -= (22 * dt) / steps;
+      if (y <= 0) {
+        this.y = 0;
+        this.vy = 0;
+      } else if (this.fits(this.x, y, this.z)) this.y = y;
+      else {
+        if (this.vy < 0)
+          for (const [cx, b, cz, w, H, D] of this.blocks)
+            if (
+              b + H <= this.y &&
+              b + H >= y &&
+              Math.max(0, Math.abs(cx - this.x) - w / 2) ** 2 +
+                Math.max(0, Math.abs(cz - this.z) - D / 2) ** 2 <
+                f.r * f.r
+            )
+              this.y = b + H;
+        this.vy = 0;
+      }
+    }
+    const travel = Math.hypot(this.x - oldX, this.z - oldZ);
+    this.moving = travel > 0;
+    if (this.moving && !this.y) {
+      const prev = Math.floor(this.stride / Math.PI);
+      this.stride += (travel / f.h) * 5;
+      if (this.form === 2 && Math.floor(this.stride / Math.PI) > prev)
+        this.events.push("step");
+    }
+    if (this.z < -1.02) this.passed = true;
+    if (
+      this.stage === 2 &&
+      Math.hypot(this.x, this.z - 21) <= 3 &&
+      this.y === 0
+    ) {
+      this.stage = 3;
+      this.events.push("win");
+    }
+  }
 }
