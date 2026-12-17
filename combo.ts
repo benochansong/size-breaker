@@ -1,6 +1,6 @@
 import { Vector3 as V } from "three";
 import type { Game } from "./game.ts";
-import { inside, barrier, type Patrol, type Sentinel } from "./patrol.ts";
+import { barrier, type Patrol, type Sentinel } from "./patrol.ts";
 
 export const tuning = {
   dash: {
@@ -93,12 +93,18 @@ function approach(x: number, z: number, v: V, r: number, b: number[]) {
   }
   return Math.max(0, t);
 }
-function boundary(x: number, z: number, dir: V, r: number) {
+function boundary(
+  [l, right, n, s]: number[],
+  x: number,
+  z: number,
+  dir: V,
+  r: number,
+) {
   return Math.max(
     0,
     Math.min(
-      dir.x ? (dir.x > 0 ? 54 - r - x : 22 + r - x) / dir.x : Infinity,
-      dir.z ? (dir.z > 0 ? 28 - r - z : 1 + r - z) / dir.z : Infinity,
+      dir.x ? (dir.x > 0 ? right - r - x : l + r - x) / dir.x : Infinity,
+      dir.z ? (dir.z > 0 ? s - r - z : n + r - z) / dir.z : Infinity,
     ),
   );
 }
@@ -166,7 +172,7 @@ export class Combo {
     this.impactTime = -10;
   }
   enabled(g: Game) {
-    return g.patrol.active && inside(g) && !g.patrol.outside;
+    return g.patrol.active && g.patrol.contains(g) && !g.patrol.outside;
   }
   dash(g: Game, right: number, forward: number, occupied = false) {
     const p = g.patrol;
@@ -207,7 +213,7 @@ export class Combo {
       d = tuning.dash,
       r = g.body.r;
     const move = Math.min(this.dashLeft, (d.distance * dt) / d.duration);
-    let stop = boundary(g.x, g.z, this.dir, r),
+    let stop = boundary(p.area, g.x, g.z, this.dir, r),
       block: number[] | undefined;
     for (const b of g.blocks) {
       if (b[1] + b[4] <= g.y || b[1] >= g.y + g.body.h) continue;
@@ -262,7 +268,7 @@ export class Combo {
     }
     const delta = Math.min(push.left, push.speed * dt);
     // The sentinel uses its full square hull, not the player's circular footprint.
-    let limit = boundary(b.pos.x, b.pos.z, push.dir, 0.78);
+    let limit = boundary(g.patrol.area, b.pos.x, b.pos.z, push.dir, 0.78);
     for (const box of [
       ...g.patrol.cover,
       ...g.patrol.living.map((o) => o.hull),
@@ -349,6 +355,8 @@ export class Combo {
       p.hurt(b, direct ? c.damage : c.splash, g, w.attack);
       if (!direct && b.hp && w.attack.hits.has(b.id)) this.stagger(b, p);
     }
+    if (p.time >= p.warmup)
+      p.district?.wave(g, w.origin, w.attack, radius, previousRadius);
     if (w.age + eps >= c.duration) this.wave = undefined;
   }
 }

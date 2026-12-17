@@ -228,7 +228,7 @@ export class Range {
       obstacles(g),
     );
     let nearest = hit ? origin.distanceTo(hit.p) : 18;
-    if (g.patrol.active && g.patrol.time >= 2)
+    if (g.patrol.active && g.patrol.time >= g.patrol.warmup)
       for (const b of g.patrol.living) {
         if (b.disabled || b.sensor.distanceTo(body(g)) > 18) continue;
         // Sample the forward barrel with overlapping selection spheres.
@@ -517,7 +517,8 @@ export class Range {
           const bot = g.patrol.living.find((o) => o.hull === b);
           const id = bot
             ? "sentinel" + bot.id
-            : (g.chain.identify(b) ??
+            : (g.patrol.district?.parts.find((part) => part.box === b)?.id ??
+              g.chain.identify(b) ??
               (hit.id >= 0
                 ? "target" + hit.id
                 : b === door
@@ -591,8 +592,9 @@ export class Range {
       }
       if (
         s.p.x < -42 ||
-        s.p.x > 54 ||
-        Math.abs(s.p.z) > 28 ||
+        (g.patrol.district
+          ? !g.patrol.contains(s.p)
+          : s.p.x > 54 || Math.abs(s.p.z) > 28) ||
         s.p.y < 0 ||
         s.age > 9
       )

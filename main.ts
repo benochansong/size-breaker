@@ -1,3 +1,5 @@
+import { drawDistrict } from "./street.ts";
+import { nearPort } from "./district.ts";
 import { tuning } from "./combo.ts";
 import { drawPatrol } from "./guards.ts";
 import { inside } from "./patrol.ts";
@@ -28,6 +30,28 @@ let g = new Game(),
   sound = localStorage.audio !== "off",
   shake = localStorage.shake !== "off";
 const strings: Record<string, string[]> = {
+  district: ["BREAKWATER DISTRICT", "방파제 거리"],
+  enter: ["E   Enter Breakwater District", "E   방파제 거리 진입"],
+  portWin: ["DISTRICT CLEAR", "방파제 거리 완료"],
+  portLoss: ["MISSION FAILED", "거리 임무 실패"],
+  intro: [
+    "Defeat both guards → blue beacon north",
+    "로봇 2대 제압 → 북쪽 파란 회수등",
+  ],
+  environment: ["Environmental kills", "환경 처치"],
+  buildings: ["Structures down", "붕괴 구조물"],
+  truck: ["Truck", "화물차"],
+  awning: ["Awning", "차양"],
+  tower: ["Tower", "신호탑"],
+  optional: [
+    "Optional · Knock out a guard with a truck or collapse",
+    "선택 · 차량이나 붕괴로 로봇 제압",
+  ],
+  extract: [
+    "Reach the blue beacon to the north",
+    "북쪽 파란 회수 지점으로 이동",
+  ],
+  escapePort: ["Esc · Return to dock", "Esc · 하역장 복귀"],
   practice: ["COMBO PRACTICE", "콤보 연습"],
   practiceWin: ["COMBO CLEAR", "콤보 연습 완료"],
   choose: [
@@ -272,6 +296,11 @@ const parts = Array.from({ length: 54 }, (_, i) => ({
   life: 0,
 }));
 function fx(e: string) {
+  if (e === "tires") tone(265, 0.42, 0.09, "sawtooth");
+  if (e === "creak") tone(170, 1.1, 0.12, "triangle");
+  if (e === "scrape") tone(410, 0.76, 0.08, "square");
+  if (e === "crash" || e === "collapse")
+    tone(e === "crash" ? 93 : 49, 0.7, 0.36, "triangle");
   if (e === "rush") tone(270, 0.18, 0.1, "triangle");
   if (e === "shoulder") {
     tone(112, 0.25, 0.38, "triangle");
@@ -365,30 +394,52 @@ function show() {
     c = p.combo;
   if (!title)
     document.querySelector("h1")!.textContent = t(
-      mode === "patrolwin" && p.practice ? "practiceWin" : mode,
+      p.district && p.complete
+        ? p.mode === "win"
+          ? "portWin"
+          : "portLoss"
+        : mode === "patrolwin" && p.practice
+          ? "practiceWin"
+          : mode,
     );
   $("play").textContent = t(title ? "play" : end ? "again" : "resume");
-  $("back").hidden = !g.patrol.complete;
+  $("back").hidden = !g.patrol.complete && !(p.district && mode === "pause");
   $("back").textContent = t("back");
   if (g.patrol.complete) $("play").textContent = t("retry");
   $("result").innerHTML = g.patrol.complete
-    ? t(p.practice ? "practice" : "patrol") +
-      "  ·  " +
-      t("kills") +
-      "  " +
-      p.kills +
-      "/2<br>" +
-      t("stat") +
-      " " +
-      c.score +
-      "  ·  " +
-      t("peak") +
-      " ×" +
-      c.best +
-      "<br>" +
-      t("record") +
-      " " +
-      p.records[+p.practice]
+    ? p.district
+      ? [
+          t("district") + " · " + t("kills") + " " + p.kills + "/2",
+          t("environment") +
+            " " +
+            p.district.kills.length +
+            " " +
+            p.district.kills.map((k) => t(k.source)).join(" / "),
+          t("buildings") +
+            " " +
+            p.district.count +
+            "/2 · " +
+            t("stat") +
+            " " +
+            c.score,
+        ].join("<br>")
+      : t(p.practice ? "practice" : "patrol") +
+        "  ·  " +
+        t("kills") +
+        "  " +
+        p.kills +
+        "/2<br>" +
+        t("stat") +
+        " " +
+        c.score +
+        "  ·  " +
+        t("peak") +
+        " ×" +
+        c.best +
+        "<br>" +
+        t("record") +
+        " " +
+        p.records[+p.practice]
     : end
       ? t("time") +
         " " +
@@ -422,7 +473,11 @@ function show() {
         " · " +
         t("record") +
         " " +
-        p.records[1]
+        p.records[1] +
+        "<br>" +
+        t("district") +
+        " · " +
+        t(p.cleared ? "done" : "skip")
       : "";
   for (const [id, on] of [
     ["audio", sound],
@@ -450,6 +505,7 @@ for (const id of ["ko", "en", "audio", "shake"])
     show();
   };
 function reset() {
+  returnDock = false;
   hushYard();
   clear();
   range = new Range();
@@ -485,9 +541,18 @@ function pause() {
 document.onpointerlockchange = () => {
   if (document.pointerLockElement === canvas) {
     if (mode === "win") reset();
+    if (g.patrol.district && returnDock) g.patrol.finish("left");
     if (g.patrol.complete) {
+      if (g.patrol.district) {
+        for (const s of range.stones)
+          if (s.state !== "held" && s.state !== "ready") range.home(s, g);
+        for (const f of g.chain.debris) f.life = 0;
+        clearRange();
+        picked = undefined;
+      }
       for (const o of playing) o.stop();
       if (returnDock) g.patrol.leave(g);
+      else if (g.patrol.district) g.patrol.enter(g);
       else g.patrol.start(g, true);
       returnDock = false;
       bank = 0;
@@ -540,6 +605,13 @@ window.onkeydown = (e) => {
     return;
   }
   if (e.code === "KeyE") {
+    if (nearPort(g, sight())) {
+      if (g.form !== 1) return g.note("human");
+      clear();
+      picked = undefined;
+      g.patrol.enter(g);
+      return;
+    }
     if (g.patrol.near(g, sight())) {
       if (g.form !== 1) return g.note("human");
       g.patrol.start(g);
@@ -680,6 +752,7 @@ function frame(now: number) {
   renderWorld(g, mode === "title", range.zoom);
   picked = training(g, range, mode === "run" ? delta : 0);
   drawPatrol(g, range);
+  drawDistrict(g);
   if (mode !== "run") challenge(g, range, false);
   if (mode === "run") {
     const selected = range.selected(g, cam.position, sight());
@@ -795,13 +868,27 @@ function frame(now: number) {
       "%";
     pin.hidden = yard || distance < 1.8 || nearLine || !!air;
     const battle = g.patrol;
+    if (nearPort(g, sight()))
+      $("toast").textContent = t(g.form === 1 ? "enter" : "human");
+    else if (
+      g.stage === 2 &&
+      !battle.active &&
+      Math.hypot(g.x - 6, g.z - 20) < 11
+    )
+      $("training").textContent = t("district") + " · HUMAN + E";
     if (battle.near(g, sight()))
       $("toast").textContent = t(g.form === 1 ? "choose" : "human");
     $("combo").hidden = !battle.active || !!battle.outside;
     if (battle.active) {
       pin.hidden = true;
       $("clock").textContent =
-        t(battle.practice ? "practice" : "patrol") +
+        t(
+          battle.district
+            ? "district"
+            : battle.practice
+              ? "practice"
+              : "patrol",
+        ) +
         "   /   " +
         (battle.time - (battle.practice ? 2 : 0)).toFixed(1) +
         " s";
@@ -827,6 +914,28 @@ function frame(now: number) {
                     ? "power"
                     : "combat",
             );
+      if (battle.district) {
+        $("training").textContent = t(
+          battle.time < 3
+            ? "intro"
+            : battle.kills === 2
+              ? "extract"
+              : battle.district.kills.length
+                ? "intro"
+                : "optional",
+        );
+        if (!air && !range.barrel)
+          $("challenge").innerHTML =
+            t("environment") +
+            " " +
+            battle.district.kills.length +
+            "  ·  " +
+            t("buildings") +
+            " " +
+            battle.district.count +
+            "/2<br>" +
+            t("escapePort");
+      }
       if (!battle.outside) combatHud();
       if (range.barrel && !air) $("challenge").textContent = t("disabled");
     } else if (inside(g) && g.x < 29)

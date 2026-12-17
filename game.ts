@@ -1,3 +1,4 @@
+import { entry } from "./district.ts";
 import { tuning, floorAt } from "./combo.ts";
 import { armor, stand, crateAt } from "./lane.ts";
 import { Chain, rig } from "./chain.ts";
@@ -89,6 +90,7 @@ export class Game {
   crate = crateAt(2);
   broken = false;
   get blocks() {
+    if (this.patrol.district) return this.patrol.blocks;
     const blocks = [
       ...solids,
       this.crate,
@@ -96,6 +98,7 @@ export class Game {
       ...this.chain.blocks,
       ...this.patrol.blocks,
     ];
+    if (this.stage === 2) blocks.push(entry);
     if (!this.broken) blocks.push(armor);
     if (this.stage < 2) blocks.push(door);
     return blocks;

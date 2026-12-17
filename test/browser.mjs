@@ -48,9 +48,14 @@ try {
   };
   const click = async () => {
     await p.locator("#play").click({ force: true });
-    await p.waitForFunction(() => !!document.pointerLockElement, null, {
-      polling: 50,
-    });
+    await p.waitForFunction(
+      () =>
+        !!document.pointerLockElement && document.querySelector("main").hidden,
+      null,
+      {
+        polling: 50,
+      },
+    );
     await run(2);
   };
   const punch = async () => {
@@ -322,7 +327,10 @@ try {
   await punch();
   assert.match(await read(), /1\/2/);
   await punch();
-  await walk("w", 326);
+  if (process.env.DISTRICT && process.env.RANGE) {
+    const { runDistrict } = await import("./district.mjs");
+    await runDistrict({ p, walk, run, press, read, punch, click });
+  } else await walk("w", 326);
   if (process.env.RING && process.env.RANGE === "60")
     assert.match(await read(), /고리 너머 · 성공/);
   if (process.env.CHAIN && process.env.RANGE === "60")

@@ -145,7 +145,7 @@ ground.colorSpace = T.SRGBColorSpace;
 ground.wrapS = ground.wrapT = T.RepeatWrapping;
 ground.repeat.set(11, 14);
 ground.anisotropy = 8;
-const floor = mesh(scene, new T.PlaneGeometry(44, 56), white, 0, 0, 0);
+export const floor = mesh(scene, new T.PlaneGeometry(44, 56), white, 0, 0, 0);
 floor.rotation.x = -Math.PI / 2;
 (floor.material as T.MeshStandardMaterial).map = ground;
 const annex = floor.clone();
@@ -587,6 +587,11 @@ export function camera(g: Game, aim = 0) {
   hero.visible = dist > h * 0.52;
 }
 export function renderWorld(g: Game, menu: boolean, aim = 0) {
+  const dx = g.patrol.district ? 54 : 0,
+    dz = g.patrol.district ? -25 : 0;
+  sun.position.set(30 + dx, 39, -22 + dz);
+  sun.target.position.set(dx, 0, dz);
+  sun.target.updateMatrixWorld();
   const h = g.body.h;
   hero.position.set(g.x, g.y, g.z);
   hero.scale.setScalar(h / 1.8);
@@ -611,12 +616,20 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
   camera(g, aim);
   // Keep the drum and both walls readable without moving the player's view.
   const inLane = g.x < -22 && g.z > 10 && Math.cos(g.yaw) > 0.55;
+  const district = g.patrol.district;
+  const watchingCollapse =
+    district &&
+    [district.awning, district.tower].some(
+      (f) => f.phase === "warn" || f.phase === "fall",
+    );
   const fade =
     (g.patrol.active &&
       g.body.h > 6 &&
-      g.patrol.living.some(
-        (b) => Math.hypot(b.pos.x - g.x, b.pos.z - g.z) < 10,
-      )) ||
+      (watchingCollapse ||
+        g.patrol.living.some(
+          (b) =>
+            Math.hypot(b.pos.x - g.x, b.pos.z - g.z) < (district ? 14 : 10),
+        ))) ||
     (inLane &&
       !g.moving &&
       (aim > 0.05 ||

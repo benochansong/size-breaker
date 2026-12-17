@@ -179,7 +179,7 @@ export function drawPatrol(g: Game, r: Range) {
     u.head.rotation.set(-b.pitch + stagger * 0.42, b.yaw, 0, "YXZ");
     for (const w of u.wheels) w.rotation.x = b.drive / 0.23;
     const remaining = b.disabled - p.time;
-    const lit = p.time < 2 || (remaining > 0 && remaining < 1);
+    const lit = p.time < p.warmup || (remaining > 0 && remaining < 1);
     const color = lit
       ? Math.floor(p.time * 8) % 2
         ? yellow
@@ -196,7 +196,7 @@ export function drawPatrol(g: Game, r: Range) {
     u.tip.material.color.setHex(
       r.barrel === b ? cyan : b.disabled ? steel : b.fireAt ? white : orange,
     );
-    if (!p.active || p.outside || p.time < 2) return;
+    if (!p.active || p.outside || p.time < p.warmup) return;
     const origin = b.muzzle;
     if (b.fireAt) {
       u.beam.visible = true;
@@ -225,9 +225,9 @@ export function drawPatrol(g: Game, r: Range) {
         const v = b.pos.clone().addScaledVector(dir, d);
         u.fanPoints.setXYZ(
           k + 1,
-          Math.max(22, Math.min(54, v.x)),
+          Math.max(p.area[0], Math.min(p.area[1], v.x)),
           0.037,
-          Math.max(1, Math.min(28, v.z)),
+          Math.max(p.area[2], Math.min(p.area[3], v.z)),
         );
       }
       u.fanPoints.needsUpdate = true;

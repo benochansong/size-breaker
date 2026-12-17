@@ -1,3 +1,4 @@
+import { District, atPort, routes, sector } from "./district.ts";
 import { Vector3 as V, Box3, Ray } from "three";
 import type { Game } from "./game.ts";
 import { Combo, type Attack } from "./combo.ts";
@@ -82,6 +83,7 @@ export class Sentinel {
   yaw = -Math.PI / 2;
   pitch = 0;
   drive = 0;
+  danger = 0;
   facing = -Math.PI / 2;
   seen = new V();
   seenTime = -1;
@@ -150,6 +152,35 @@ export function playerContact(a: V, b: V, g: Game) {
   return lo <= hi ? lo : Infinity;
 }
 export class Patrol {
+  district?: District;
+  cleared = false;
+  get area() {
+    return this.district ? sector : [22, 54, 1, 28];
+  }
+  get warmup() {
+    return this.district ? 3 : 2;
+  }
+  contains(v: { x: number; z: number }) {
+    return this.district ? atPort(v) : inside(v);
+  }
+  enter(g: Game) {
+    if (
+      g.stage !== 2 ||
+      this.active ||
+      (!this.district && (g.form !== 1 || g.shift))
+    )
+      return;
+    this.start(g, true, false);
+    this.district = new District();
+    this.place(g, 57, -6, 0);
+    this.bots.forEach((b, i) => {
+      b.path = routes[i].map(([x, z]) => flat(x, z));
+      b.pos.copy(b.path[0]);
+      b.hull[0] = b.pos.x;
+      b.hull[2] = b.pos.z;
+      b.yaw = b.facing = 0;
+    });
+  }
   mode: "idle" | "active" | "win" | "loss" | "left" = "idle";
   bots: Sentinel[] = [];
   shots: Shot[] = [];
@@ -179,10 +210,13 @@ export class Patrol {
     return this.bots.filter((b) => b.hp > 0);
   }
   get blocks() {
-    return [this.crate, ...this.living.map((b) => b.hull)];
+    return [
+      ...(this.district ? this.cover : [this.crate]),
+      ...this.living.map((b) => b.hull),
+    ];
   }
   get cover() {
-    return [...obstacles, this.crate];
+    return this.district?.cover ?? [...obstacles, this.crate];
   }
   near(g: Game, look: V) {
     const to = new V(24 - g.x, 1.28 - g.y - 1.38, 10.5 - g.z);
@@ -205,6 +239,8 @@ export class Patrol {
       mode: "active",
       practice,
       records: this.records,
+      cleared: this.cleared,
+      district: undefined,
       won,
       attempt,
       bots: [new Sentinel(0), new Sentinel(1)],
@@ -241,7 +277,10 @@ export class Patrol {
   }
   leave(g: Game) {
     for (const f of g.chain.debris) if (f.kind === "sentinel") f.life = 0;
-    this.place(g, 20, 12, Math.PI / 2);
+    if (this.district) {
+      this.place(g, 5, 18, -Math.PI);
+      this.district = undefined;
+    } else this.place(g, 20, 12, Math.PI / 2);
     this.mode = "idle";
     this.bots = [];
     this.shots = [];
@@ -260,7 +299,7 @@ export class Patrol {
       !this.bots.includes(b) ||
       !b.hp ||
       b.disabled ||
-      this.time < 2 ||
+      this.time < this.warmup ||
       this.outside
     )
       return false;
@@ -273,8 +312,8 @@ export class Patrol {
   hurt(b: Sentinel, damage: number, g: Game, attack?: Attack) {
     if (
       !this.active ||
-      this.time < 2 ||
-      !inside(g) ||
+      this.time < this.warmup ||
+      !this.contains(g) ||
       !b.hp ||
       damage <= 0 ||
       attack?.hits.has(b.id)
@@ -305,7 +344,9 @@ export class Patrol {
     large: boolean,
     attempt: number,
   ) {
-    if (attempt !== this.attempt) return;
+    if (attempt !== this.attempt || !this.active || this.time < this.warmup)
+      return;
+    this.district?.damage(g, block, large ? 100 : 1, "rock:" + serial);
     const b = this.living.find((b) => b.hull === block);
     if (!b || b.hitSerial === serial) return;
     b.hitSerial = serial;
@@ -317,8 +358,10 @@ export class Patrol {
     );
   }
   punch(g: Game, reach: number) {
-    if (!this.active || !g.form || !inside(g)) return;
+    if (!this.active || !g.form || !this.contains(g) || this.time < this.warmup)
+      return;
     const attack = this.combo.action(g.form === 2 ? "titan" : "punch");
+    if (this.district) return this.district.punch(g, reach, attack);
     for (const b of this.living) {
       const diff = b.pos.clone().sub(flat(g.x, g.z)),
         d = diff.length();
@@ -330,9 +373,16 @@ export class Patrol {
         this.hurt(b, g.form === 2 ? 100 : 20, g, attack);
     }
   }
-  private free(p: V, b: Sentinel, g: Game, planning = false) {
+  private free(
+    p: V,
+    b: Sentinel,
+    g: Game,
+    planning = false,
+    cover = this.district ? this.cover.filter((o) => o[1] < 2.4) : this.cover,
+  ) {
     const r = 0.82;
-    if (p.x < 22 + r || p.x > 54 - r || p.z < 1 + r || p.z > 28 - r)
+    const [l, right, n, s] = this.area;
+    if (p.x < l + r || p.x > right - r || p.z < n + r || p.z > s - r)
       return false;
     const playerR = g.shift
       ? Math.max(g.body.r, [0.022, 0.36, 2.1][g.target])
@@ -351,17 +401,18 @@ export class Patrol {
       )
     )
       return false;
-    return !this.cover.some(
+    return !cover.some(
       ([x, , z, w, , d]) =>
         Math.abs(p.x - x) < w / 2 + r && Math.abs(p.z - z) < d / 2 + r,
     );
   }
   // Breadth-first search on a metre grid; prefer the closest reachable cell.
   route(b: Sentinel, target: V, g: Game) {
+    const cover = this.district?.nav ?? this.cover;
     const start = flat(Math.round(b.pos.x), Math.round(b.pos.z)),
       q = [start],
       parent = [-1],
-      visited = new Set([start.x * 32 + start.z]);
+      visited = new Set([start.x * 64 + start.z]);
     let best = 0;
     for (let i = 0; i < q.length; i++) {
       const p = q[i];
@@ -375,8 +426,8 @@ export class Patrol {
         [0, -1],
       ]) {
         const n = flat(p.x + dx, p.z + dz),
-          key = n.x * 32 + n.z;
-        if (visited.has(key) || !this.free(n, b, g, b.state !== "TRACK"))
+          key = n.x * 64 + n.z;
+        if (visited.has(key) || !this.free(n, b, g, b.state !== "TRACK", cover))
           continue;
         visited.add(key);
         q.push(n);
@@ -554,7 +605,7 @@ export class Patrol {
     if (!this.active) return;
     this.time += dt;
     this.shake = Math.max(0, this.shake - dt);
-    if (!inside(g)) {
+    if (!this.contains(g)) {
       if (!this.outside) {
         this.combo.cleanup();
         this.combo.count = 0;
@@ -573,15 +624,24 @@ export class Patrol {
       return;
     }
     this.outside = 0;
-    if (this.time < 2 - eps) return;
+    if (this.time < this.warmup - eps) return;
+    const oldHealth = this.hp;
+    this.district?.tick(g, dt);
     for (const b of this.living) {
       if (b.disabled && this.time + eps >= b.disabled) b.disabled = 0;
       if (b.stagger > this.time + eps) continue;
       b.stagger = 0;
+      const escape = this.district?.dodge(b, dt);
+      if (escape) {
+        b.fireAt = 0;
+        b.replan = 0;
+        this.move(b, escape, 2.5, dt, g, true);
+        continue;
+      }
       if (!this.practice) this.think(b, g, dt);
     }
     this.combo.advanceWave(g, dt);
-    const oldHealth = this.hp;
+
     this.shots = this.shots.filter((s) => {
       const next = s.p.clone().addScaledVector(s.v, dt);
       const block = barrier(s.p, next, this.cover, 0.055);
@@ -596,17 +656,23 @@ export class Patrol {
         return false;
       }
       s.p.copy(next);
-      return block === Infinity && inside(next) && next.y > 0;
+      return block === Infinity && this.contains(next) && next.y > 0;
     });
     this.combo.settle(this.time, this.hp < oldHealth);
     const idx = +this.practice;
-    this.records[idx] = Math.max(this.records[idx], this.combo.score);
+    if (!this.district)
+      this.records[idx] = Math.max(this.records[idx], this.combo.score);
     if (!this.hp) this.finish("loss");
-    else if (this.kills === 2) this.finish("win");
+    else if (
+      this.kills === 2 &&
+      (!this.district || Math.hypot(g.x - 54, g.z + 44) <= 3)
+    )
+      this.finish("win");
   }
   finish(mode: "loss" | "left" | "win") {
     this.mode = mode;
-    if (mode === "win" && !this.practice) this.won = true;
+    if (mode === "win" && this.district) this.cleared = true;
+    else if (mode === "win" && !this.practice) this.won = true;
     this.combo.cleanup();
     this.shots = [];
     this.shake = 0;
