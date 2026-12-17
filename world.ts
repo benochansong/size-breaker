@@ -147,13 +147,17 @@ ground.anisotropy = 8;
 const floor = mesh(scene, new T.PlaneGeometry(44, 56), white, 0, 0, 0);
 floor.rotation.x = -Math.PI / 2;
 (floor.material as T.MeshStandardMaterial).map = ground;
+const annex = floor.clone();
+annex.geometry = new T.PlaneGeometry(20, 28);
+annex.position.set(-32, 0, 14);
+scene.add(annex);
 for (const [i, [x, y, z, w, h, d]] of walls.entries()) {
   box(fixed, i >= 5 ? 0x36485a : steel, x, y + h / 2, z, w, h, d);
 }
 for (const s of [-1, 1]) {
   for (let i = -26; i <= 26; i += 4) {
-    box(fixed, ink, 21.85 * s, 8, i, 0.4, 16, 0.35);
-    box(fixed, steel, 21.63 * s, 4, i, 0.08, 7, 0.27);
+    if (s > 0 || i < 0) box(fixed, ink, 21.85 * s, 8, i, 0.4, 16, 0.35);
+    if (s > 0 || i < 0) box(fixed, steel, 21.63 * s, 4, i, 0.08, 7, 0.27);
     if (Math.abs(i) < 22) box(fixed, ink, i, 8, 27.85 * s, 0.34, 16, 0.4);
   }
   for (let x = -21; x <= 21; x += 1.5)
@@ -181,7 +185,12 @@ for (const s of [-1, 1]) {
     if (x % 8 === 0) box(fixed, 0xff5222, x, 17.2, s, 0.17, 0.2, 0.17, true);
   }
   for (let i = 0; i < 2; i++) {
-    const crane = group(fixed, s * (9 + i * 22), 0, -14 + i * 30);
+    const crane = group(
+      fixed,
+      s * (9 + i * (s < 0 ? 37 : 22)),
+      0,
+      -14 + i * 30,
+    );
     const h = 31 + i * 6;
     for (const k of [-1, 1]) {
       box(crane, ink, k * 1, h / 2, 0, 0.38, h, 0.5);
@@ -471,6 +480,24 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
   screen.material.color.setHex(g.stage ? orange : cyan);
   pad.material.color.setHex(g.stage >= 2 ? cyan : steel);
   camera(g, aim);
+  // Keep the drum and both walls readable without moving the player's view.
+  const inLane = g.x < -22 && g.z > 10 && Math.cos(g.yaw) > 0.55;
+  const fade =
+    inLane &&
+    !g.moving &&
+    (aim > 0.05 ||
+      g.chain.mode === "slope" ||
+      g.chain.mode === "flat" ||
+      g.chain.mode === "air");
+  hero.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return;
+    const mat = o.material;
+    if (mat.transparent !== fade) {
+      mat.transparent = fade;
+      mat.opacity = fade ? 0.105 : 1;
+      mat.needsUpdate = true;
+    }
+  });
   if (menu) {
     cam.position.set(-0.73, 1.5, 21.4);
     cam.lookAt(-8.2, 7.75, 0);

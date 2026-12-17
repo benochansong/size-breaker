@@ -1,3 +1,5 @@
+import { Chain, canRestore } from "./chain.ts";
+import { drawYard } from "./yard.ts";
 import { challenge } from "./challenge.ts";
 import { Range } from "./range.ts";
 import { training, impact, sight, clearRange } from "./training.ts";
@@ -23,6 +25,32 @@ let g = new Game(),
   sound = localStorage.audio !== "off",
   shake = localStorage.shake !== "off";
 const strings: Record<string, string[]> = {
+  chain: ["CHAIN REACTION", "연쇄 파괴"],
+  chainGoal: [
+    "Break the orange lock with a boulder → Drum breaks both walls",
+    "바위로 주황 지지대 파괴 → 드럼으로 차단벽 2개 파괴",
+  ],
+  chainWin: ["Chain complete • 3/3", "연쇄 파괴 성공 · 3/3"],
+  restore: ["E  Restore yard", "E  훈련장 복구"],
+  restored: ["Yard restored", "훈련장 복구 완료"],
+  restoreFirst: [
+    "Restore the yard, then hit the lock first",
+    "훈련장을 복구하고 지지대부터 맞히세요",
+  ],
+  enlarge: ["Press F after throwing", "던진 뒤 F로 키우세요"],
+  glance: ["Hit the orange lock head-on", "주황색 지지대 정면을 노리세요"],
+  weakDrum: [
+    "Drum stopped • Restore the yard",
+    "드럼 정지 · 훈련장을 복구하세요",
+  ],
+  sandbox: [
+    "Free practice • Restore to retry",
+    "자유 실험 · 복구 후 재도전하세요",
+  ],
+  aimLock: [
+    "Full power • Aim at the teal diamond",
+    "최대 충전 · 청록 마름모를 조준하세요",
+  ],
   glove: ["GLOVE", "장갑"],
   tight: ["Not enough space", "공간 부족"],
   empty: ["Glove recharging", "장갑 충전 중"],
@@ -85,12 +113,23 @@ const strings: Record<string, string[]> = {
   error: ["Click again to capture mouse", "다시 클릭해 마우스를 잠그세요"],
 };
 const t = (k: string) => strings[k]?.[+ko] ?? k;
-let audio: AudioContext | undefined, master: GainNode, hum: GainNode;
+let audio: AudioContext | undefined,
+  master: GainNode,
+  hum: GainNode,
+  roll: GainNode,
+  wheel: OscillatorNode;
 function init() {
   if (!audio) {
     audio = new AudioContext();
     master = audio.createGain();
     master.connect(audio.destination);
+    roll = audio.createGain();
+    roll.gain.value = 0;
+    roll.connect(master);
+    wheel = audio.createOscillator();
+    wheel.type = "triangle";
+    wheel.connect(roll);
+    wheel.start();
     hum = audio.createGain();
     hum.gain.value = 0;
     hum.connect(master);
@@ -102,6 +141,41 @@ function init() {
   }
   master.gain.value = +sound;
   void audio.resume();
+}
+const yardSounds = new Set<OscillatorNode>();
+function yardFx(e: string) {
+  const play = (
+    f: number,
+    d: number,
+    v: number,
+    w: OscillatorType = "triangle",
+  ) => {
+    const o = tone(f, d, v, w);
+    if (o) {
+      yardSounds.add(o);
+      o.addEventListener("ended", () => yardSounds.delete(o));
+    }
+  };
+  if (e === "scratch") play(990, 0.16, 0.09);
+  if (e === "lock") {
+    play(710, 0.36, 0.15);
+    play(1470, 0.2, 0.08);
+  }
+  if (e === "land" || e === "buffer") play(84, 0.56, 0.36);
+  if (e === "A" || e === "B") {
+    play(280, 0.12, 0.095, "sawtooth");
+    play(128, 0.32, 0.22);
+    play(580, 0.067, 0.068, "square");
+  }
+  if (e === "chainWin") {
+    play(1320, 0.75, 0.12);
+    play(1760, 0.65, 0.1);
+  }
+}
+function hushYard() {
+  if (roll) roll.gain.value = 0;
+  for (const o of yardSounds) o.stop();
+  yardSounds.clear();
 }
 const playing = new Set<OscillatorNode>();
 function tone(
@@ -126,6 +200,7 @@ function tone(
   gain.connect(master);
   o.start();
   o.stop(now + duration);
+  return o;
 }
 const parts = Array.from({ length: 54 }, (_, i) => ({
   m: box(scene, i < 12 ? steel : 0xe1ba90, 0, 0, 0, 1, 1, 1),
@@ -215,7 +290,11 @@ function show() {
       "/3<br>" +
       t("ring") +
       " · " +
-      t(g.broken ? "done" : "skip")
+      t(g.broken ? "done" : "skip") +
+      "<br>" +
+      t("chain") +
+      " · " +
+      t(g.chain.won ? "done" : "skip")
     : "";
   for (const [id, on] of [
     ["audio", sound],
@@ -243,6 +322,7 @@ for (const id of ["ko", "en", "audio", "shake"])
     show();
   };
 function reset() {
+  hushYard();
   clear();
   range = new Range();
   picked = undefined;
@@ -263,6 +343,7 @@ $("play").onclick = () => {
 function pause() {
   if (mode !== "run") return;
   mode = "pause";
+  bank = 0;
   clear();
   show();
   document.exitPointerLock();
@@ -273,6 +354,7 @@ document.onpointerlockchange = () => {
     if (mode === "win") reset();
     clear();
     mode = "run";
+    prev = Math.max(prev, performance.now());
     show();
   } else pause();
 };
@@ -296,6 +378,12 @@ window.onkeydown = (e) => {
     return;
   }
   if (e.code === "KeyE") {
+    if (canRestore(g, sight())) {
+      hushYard();
+      g.chain = new Chain(g.chain.attempt + 1, g.chain.won);
+      g.note("restored");
+      return;
+    }
     range.use(g, picked);
     picked = undefined;
     return;
@@ -327,16 +415,17 @@ window.onmouseup = (e) => {
 let prev = performance.now(),
   bank = 0;
 function frame(now: number) {
-  const delta = Math.min(0.1, (now - prev) / 1000);
+  const delta = clamp((now - prev) / 1000, 0, 0.1);
   prev = now;
   if (mode === "run") {
     bank += delta;
     const held = (k: string) => +keys.has("Key" + k);
-    while (bank >= dt) {
+    while (bank >= dt - 1e-9) {
       g.tick(held("D") - held("A"), held("W") - held("S"));
       range.tick(g);
       bank -= dt;
       g.events.splice(0).forEach(fx);
+      g.chain.events.splice(0).forEach(yardFx);
       for (const p of parts)
         if (p.life > 0) {
           p.life -= dt;
@@ -345,6 +434,11 @@ function frame(now: number) {
           p.m.rotation.x += dt * 3;
           p.m.rotation.z += dt;
         }
+    }
+    if (roll) {
+      const v = g.stage === 3 ? 0 : g.chain.speed;
+      wheel.frequency.value = 46 + v * 10;
+      roll.gain.value = Math.min(0.11, v * 0.017);
     }
     if (hum) hum.gain.value = g.form === 0 && g.stage !== 3 ? 0.045 : 0;
     if (g.stage === 3) {
@@ -355,6 +449,7 @@ function frame(now: number) {
     }
   }
   for (const p of parts) p.m.visible = p.life > 0;
+  drawYard(g.chain);
   renderWorld(g, mode === "title", range.zoom);
   picked = training(g, range, mode === "run" ? delta : 0);
   if (mode !== "run") challenge(g, range, false);
@@ -366,7 +461,8 @@ function frame(now: number) {
     const ready = air && range.clearSpace(g, current.p);
     const hint = (idx: number, key: string) =>
       t(key) + (range.canResize(g, idx) && range.cells ? "" : " ×");
-    const nearLine = g.x < -9.5 && g.z > 14 && g.form === 1;
+    const yard = g.x < -21 && g.z > 1;
+    const nearLine = g.x > -17 && g.x < -9.5 && g.z > 14 && g.form === 1;
     $("glove").innerHTML =
       t("glove") +
       "　" +
@@ -399,10 +495,20 @@ function frame(now: number) {
           : g.x < -5 && g.z > 14 && g.z < 20 && g.form === 1
             ? "↙ " + t("ring")
             : "";
+    if (yard && !air)
+      $("challenge").textContent = g.chain.invalid
+        ? t("restoreFirst")
+        : range.held
+          ? t("aimLock")
+          : g.chain.progress === 3
+            ? t("done")
+            : t("chainGoal");
     if (shake)
       cam.position.y +=
         Math.sin(now) *
-        (g.freeze * 1.5 + Math.max(0, 0.12 - range.breakAge) * 0.4);
+        (g.chain.shake * 0.55 +
+          g.freeze * 1.5 +
+          Math.max(0, 0.12 - range.breakAge) * 0.4);
     const goal =
       g.stage === 2
         ? "exit"
@@ -414,8 +520,9 @@ function frame(now: number) {
     $("objective").textContent =
       t(goal) + (g.stage === 1 ? "   " + g.hits + "/2" : "");
     $("clock").textContent = "GATE 07   /   " + g.time.toFixed(1) + " s";
-    $("toast").textContent =
-      g.ttl > 0
+    $("toast").textContent = canRestore(g, sight())
+      ? t("restore")
+      : g.ttl > 0
         ? t(g.msg)
         : !g.stage && g.near
           ? t(g.form === 1 ? "use" : "human")
@@ -424,8 +531,9 @@ function frame(now: number) {
             : range.held
               ? t("drop")
               : "";
-    $("training").textContent =
-      g.x < -3.4 && g.z > 1 && g.z < 21
+    $("training").textContent = yard
+      ? t("chain") + "　" + g.chain.progress + "/3"
+      : g.x > -15 && g.x < -3.4 && g.z > 1 && g.z < 21
         ? t("training") + " " + range.scored.size + "/3"
         : "";
     $("keys").textContent = t(range.held ? "throw" : "keys");
@@ -455,7 +563,7 @@ function frame(now: number) {
     pin.style.top =
       clamp(p.z > 1 ? 47 : (goal === "vent" ? 56 : 45) - p.y * 50, 19, 70) +
       "%";
-    pin.hidden = distance < 1.8 || nearLine || !!air;
+    pin.hidden = yard || distance < 1.8 || nearLine || !!air;
     const sizes = ["MICRO", "HUMAN", "TITAN"]
       .map(
         (k, i) =>

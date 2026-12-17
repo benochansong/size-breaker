@@ -1,4 +1,5 @@
 import { armor, stand, crateAt } from "./lane.ts";
+import { Chain, rig } from "./chain.ts";
 export const forms = [
   { h: 0.09, r: 0.022, s: 1.3, j: 0.04, d: 0.24, a: 0.1 },
   { h: 1.8, r: 0.36, s: 5.5, j: 1, d: 4.2, a: 1.8 },
@@ -22,9 +23,12 @@ export const walls = [
   [9, 0.18, 0, 0.8, 15.82, 2],
   [0, 14, 0, 12, 2, 2],
   ...[-1, 1].flatMap((i) => [
-    [i * 23, 0, 0, 2, 16, 60],
+    i === -1 ? [-23, 0, -14.5, 2, 16, 31] : [23, 0, 0, 2, 16, 60],
     [0, 0, i * 29, 44, 16, 2],
   ]),
+  [-32, 0, 0, 20, 16, 2],
+  [-43, 0, 14, 2, 16, 30],
+  [-32, 0, 29, 20, 16, 2],
 ];
 export const cover = [-8, 0, 5.4, 2.8, 1.78, 0.43],
   rack = [-6.6, 0, 15.7, 1.86, 0.72, 0.56];
@@ -73,11 +77,12 @@ export class Game {
       d: a.d + (b.d - a.d) * t,
     };
   }
+  chain = new Chain();
   level = 2;
   crate = crateAt(2);
   broken = false;
   get blocks() {
-    const blocks = [...solids, this.crate, stand];
+    const blocks = [...solids, this.crate, stand, ...this.chain.blocks];
     if (!this.broken) blocks.push(armor);
     if (this.stage < 2) blocks.push(door);
     return blocks;
@@ -90,6 +95,8 @@ export class Game {
     this.ttl = 2;
   }
   fits(x: number, y: number, z: number, { h, r } = this.body) {
+    // Keep jumpers and all three sizes outside the fenced mechanism.
+    if (x - r < rig.side[0] && z - r < rig.rail[2] && z > 0) return false;
     return !this.blocks.some(
       ([cx, b, cz, w, H, d]) =>
         y < b + H &&
@@ -130,6 +137,7 @@ export class Game {
     }
   }
   strike() {
+    if (this.form === 2 && this.chain.punch(this, forms[2].a)) return;
     if (this.stage >= 2) return;
     const dx = clamp(this.x, -6, 6) - this.x,
       dz = clamp(this.z, -1, 1) - this.z;
@@ -158,6 +166,7 @@ export class Game {
   tick(right = 0, forward = 0) {
     if (this.stage === 3) return;
     this.time += dt;
+    this.chain.tick(dt, this);
     this.ttl -= dt;
     if (this.freeze > 0) {
       this.freeze = Math.max(0, this.freeze - dt);

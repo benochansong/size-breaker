@@ -9,6 +9,17 @@ try {
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   await p.addInitScript(() => {
+    window.persistentSounds = new Set();
+    const start = OscillatorNode.prototype.start,
+      stop = OscillatorNode.prototype.stop;
+    OscillatorNode.prototype.start = function (...args) {
+      window.persistentSounds.add(this);
+      return start.apply(this, args);
+    };
+    OscillatorNode.prototype.stop = function (...args) {
+      window.persistentSounds.delete(this);
+      return stop.apply(this, args);
+    };
     let next, now;
     window.requestAnimationFrame = (cb) => {
       next = cb;
@@ -75,6 +86,10 @@ try {
       };
       window.predict = () => render.prediction;
     });
+    if (process.env.CHAIN) {
+      const { runChain } = await import("./yard.mjs");
+      await runChain({ p, run, press, walk, click, read });
+    }
     if (process.env.RING) {
       const right = { button: "right" };
       const aim = (movementY) =>
@@ -298,10 +313,15 @@ try {
   await walk("w", 326);
   if (process.env.RING && process.env.RANGE === "60")
     assert.match(await read(), /고리 너머 · 성공/);
+  if (process.env.CHAIN && process.env.RANGE === "60")
+    assert.match(await read(), /연쇄 파괴 · 성공/);
   assert.match(await read(), /탈출 성공/);
   console.log(await read());
   await click();
   assert.match(await read(), /정비구/);
+  if (process.env.CHAIN && process.env.RANGE)
+    assert.equal(await p.evaluate(() => g.chain.won), false);
+  assert.equal(await p.evaluate(() => window.persistentSounds.size), 2);
   assert.deepEqual(errors, []);
 } finally {
   await b.close();

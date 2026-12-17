@@ -11,7 +11,8 @@ import {
   rim,
   crossed,
 } from "./lane.ts";
-import { dt, Game } from "./game.ts";
+import { impact } from "./chain.ts";
+import { dt, Game, door, consoleBox, solids } from "./game.ts";
 export const config = {
   min: 9,
   max: 22,
@@ -136,6 +137,8 @@ export function step(p: V, v: V, r: number, blocks: number[][]) {
 }
 type State = "ready" | "held" | "flight" | "rest";
 class Stone {
+  collision: ReturnType<typeof impact> | null = null;
+  attempt = 0;
   serial = 0;
   through = false;
   entered = false;
@@ -168,6 +171,7 @@ export class Range {
   zoom = 0;
   charge: number | null = null;
   release = 0;
+  lastImpact: ReturnType<typeof impact> | null = null;
   first: Contact | null = null;
   cells = 2;
   regen = 0;
@@ -410,6 +414,8 @@ export class Range {
     s.thrown = g.time;
     this.latest = s.id;
     s.serial = ++this.sequence;
+    s.attempt = g.chain.attempt;
+    s.collision = this.lastImpact = null;
     s.entered = s.through = false;
     s.age = 0;
     this.first = null;
@@ -459,6 +465,47 @@ export class Range {
       if (hit) {
         if (s.thrown !== null) {
           this.first = hit;
+          const b = hit.object;
+          const id =
+            g.chain.identify(b) ??
+            (hit.id >= 0
+              ? "target" + hit.id
+              : b === door
+                ? "gate"
+                : b === armor
+                  ? "armor"
+                  : b === g.crate
+                    ? "crate"
+                    : b === consoleBox
+                      ? "terminal"
+                      : Array.isArray(b)
+                        ? posts.includes(b)
+                          ? "post" + posts.indexOf(b)
+                          : solids.includes(b)
+                            ? "solid" + solids.indexOf(b)
+                            : "ringStand"
+                        : "floor");
+          const surface = s.p.clone().addScaledVector(hit.n, -s.r);
+          const incoming = s.v.clone();
+          const interval =
+            before.distanceTo(s.p) /
+            Math.max(
+              1e-8,
+              Math.hypot(s.v.x, s.v.y + (config.gravity * dt) / 2, s.v.z),
+            );
+          incoming.y += config.gravity * Math.max(0, dt - interval);
+          s.collision = this.lastImpact = impact(
+            s.serial,
+            s.attempt,
+            id,
+            s.p,
+            hit.n,
+            incoming,
+            s.r,
+            bigContact ? "rock" : "stone",
+            g.chain.motion(id, surface),
+          );
+          g.chain.contact(this.lastImpact, g);
           s.thrown = null;
           const big = s.r === large;
           if (big) {
@@ -492,12 +539,14 @@ export class Range {
         }
       }
       if (
-        Math.abs(s.p.x) > 22 ||
+        s.p.x < -42 ||
+        s.p.x > 22 ||
         Math.abs(s.p.z) > 28 ||
         s.p.y < 0 ||
         s.age > 9
       )
         this.home(s, g);
     }
+    g.chain.flush(g);
   }
 }
