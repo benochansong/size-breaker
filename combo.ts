@@ -35,6 +35,7 @@ export const tuning = {
     titan: 150,
     rock: 150,
     slam: 200,
+    burst: 200,
   },
 };
 const eps = 1e-7;
@@ -306,7 +307,7 @@ export class Combo {
     )
       return false;
     this.slammed = true;
-    this.slamReady = t + tuning.slam.cooldown;
+    this.slamReady = t + g.buffs.cooldown;
     g.vy = Math.min(-tuning.slam.fall, g.vy);
     return true;
   }
@@ -317,7 +318,7 @@ export class Combo {
     if (!this.slammed) return;
     this.slammed = false;
     if (!this.enabled(g)) return;
-    this.recover = g.patrol.time + tuning.slam.recovery;
+    this.recover = g.patrol.time + g.buffs.recovery;
     this.impactTime = g.patrol.time;
     this.wave = {
       origin: new V(g.x, g.y, g.z),

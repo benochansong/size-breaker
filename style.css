@@ -326,3 +326,145 @@ main.short {
   color: #9cfff0;
   font-size: 0.93em;
 }
+#labOpen {
+  display: block;
+  color: #78ffec;
+  border: 1px solid #78ffec88;
+  margin: 1.4vh 0;
+  letter-spacing: 0.08em;
+  background: #072235de;
+  opacity: 1;
+}
+#lab {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  overflow: auto;
+  background: #05101ed9;
+  backdrop-filter: blur(10px);
+  font-size: clamp(14px, 1.85vh, 22px);
+}
+.labPanel {
+  margin: 4vh auto;
+  width: min(88vw, 1280px);
+  padding: 3vh 3vw;
+  background: linear-gradient(115deg, #102b3c, #0a1929);
+  border-top: 4px solid #64ffe2;
+  box-shadow: 0 1em 5em #0008;
+}
+.labHead,
+.labActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.labHead strong {
+  font-size: 3.8vh;
+  letter-spacing: 0.06em;
+}
+.labHead span,
+.labPanel .on {
+  color: #64ffe2;
+}
+.labGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1vw;
+  min-height: 40vh;
+}
+.labPanel h3 {
+  font-size: 1em;
+  letter-spacing: 0.14em;
+  color: #ffa660;
+}
+.labPanel button {
+  opacity: 1;
+}
+.labPanel button.on {
+  background: #184455;
+}
+.labPanel article button,
+.goal {
+  display: block;
+  text-align: left;
+  width: 100%;
+  background: #071624a8;
+  line-height: 1.35;
+  padding: 1.2vh 1.2vw;
+  margin-bottom: 1vh;
+  border: 1px solid #446073;
+}
+.labPanel article .on {
+  border-color: #64ffe2;
+}
+.labPanel b,
+.labPanel em {
+  display: block;
+  font-style: normal;
+}
+.labPanel b {
+  font-size: 1.24em;
+  margin: 0.3vh 0;
+}
+.labPanel em {
+  color: #ffb680;
+  font-size: 0.86em;
+  margin-top: 0.6vh;
+}
+.labPanel button:disabled {
+  cursor: default;
+}
+.labPanel button:not(:disabled):hover {
+  outline: 1px solid #fff;
+}
+.labPanel .labActions button.on {
+  background: #ff843c;
+  color: #06121e;
+  padding: 0.7em 3em;
+}
+.labNote {
+  color: #ffb680;
+}
+.goal {
+  margin: 1vh 0 0;
+  align-content: center;
+}
+#burst,
+#reward,
+#session {
+  position: fixed;
+  background: #051725ed;
+  color: #73ffed;
+  padding: 0.62em 1em;
+  pointer-events: none;
+}
+#burst {
+  left: 3vw;
+  top: 38vh;
+  font-size: 0.87em;
+}
+#reward {
+  top: 3vh;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 39vw;
+  text-align: center;
+  border-top: 2px solid #ff823c;
+}
+#session {
+  right: 1vw;
+  bottom: 1vh;
+  font-size: 0.8em;
+  color: #ffb680;
+  z-index: 10;
+}
+#reward:empty,
+#session:empty {
+  display: none;
+}
+main.short {
+  padding-top: 7vh;
+}
+main.short h1 {
+  margin: 2vh 0;
+}

@@ -344,6 +344,10 @@ try {
   if (process.env.CHAIN && process.env.RANGE)
     assert.equal(await p.evaluate(() => g.chain.won), false);
   assert.equal(await p.evaluate(() => window.persistentSounds.size), 2);
+  if (process.env.LAB && process.env.GRID && process.env.RANGE === "60") {
+    const { runLab } = await import("./lab.mjs");
+    await runLab({ p, press, run, walk, click, read });
+  }
   assert.deepEqual(errors, []);
 } finally {
   await b.close();

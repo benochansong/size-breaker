@@ -480,7 +480,7 @@ function combatPose(g: Game) {
     : c.slammed
       ? -0.38
       : wind && !c.queued
-        ? -0.85 * Math.max(0, 1 - t / tuning.slam.recovery)
+        ? -0.85 * Math.max(0, 1 - t / g.buffs.recovery)
         : 0;
   torso.rotation.set(bend, dash ? -0.54 : 0, 0);
   arms.forEach((a, i) => {

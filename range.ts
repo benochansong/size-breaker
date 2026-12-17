@@ -175,6 +175,16 @@ export class Range {
   release = 0;
   lastImpact: ReturnType<typeof impact> | null = null;
   first: Contact | null = null;
+  configure(g: Game, fresh = false) {
+    const old = this.interval;
+    this.capacity = g.buffs.capacity;
+    this.interval = g.buffs.interval;
+    this.cells = fresh ? this.capacity : Math.min(this.capacity, this.cells);
+    this.regen =
+      this.cells === this.capacity ? 0 : (this.regen * this.interval) / old;
+  }
+  capacity = 2;
+  interval = 3;
   cells = 2;
   regen = 0;
   sequence = 0;
@@ -478,9 +488,9 @@ export class Range {
     if (g.stage === 3) return;
     this.pulseAge += dt;
     this.breakAge += dt;
-    if (this.cells < 2) {
+    if (this.cells < this.capacity) {
       this.regen += dt;
-      if (this.regen >= 3 - epsilon) {
+      if (this.regen >= this.interval - epsilon) {
         this.cells++;
         this.regen = 0;
       }

@@ -152,7 +152,9 @@ export function playerContact(a: V, b: V, g: Game) {
   return lo <= hi ? lo : Infinity;
 }
 import { sheltered } from "./grid.ts";
+import { Burst } from "./burst.ts";
 export class Patrol {
+  burst = new Burst();
   get grid() {
     return this.district?.grid;
   }
@@ -252,6 +254,7 @@ export class Patrol {
       attempt,
       bots: [new Sentinel(0), new Sentinel(1)],
     });
+    this.burst.unlocked = !practice && g.cores.unlocked;
     if (practice) {
       this.time = 2;
       this.bots.forEach((b, i) => {
@@ -543,7 +546,10 @@ export class Patrol {
       if (b.alertForm !== form) b.meter = 0;
       b.state = "ALERT";
       b.alertForm = form;
-      b.meter = Math.min(1, b.meter + dt / delays[form]);
+      b.meter = Math.min(
+        1,
+        b.meter + dt / (form === 0 ? g.buffs.detect : delays[form]),
+      );
       if (b.meter < 1 - eps) return;
       b.state = "TRACK";
       g.events.push("alarm");
@@ -615,6 +621,7 @@ export class Patrol {
   tick(g: Game, dt: number) {
     if (!this.active) return;
     this.time += dt;
+    this.burst.update(g);
     this.shake = Math.max(0, this.shake - dt);
     if (!this.contains(g)) {
       if (!this.outside) {
@@ -686,6 +693,8 @@ export class Patrol {
       this.finish("win");
   }
   finish(mode: "loss" | "left" | "win") {
+    this.burst.until = 0;
+    this.burst.casting = false;
     this.mode = mode;
     if (mode === "win" && this.district) this.cleared = true;
     else if (mode === "win" && !this.practice) this.won = true;

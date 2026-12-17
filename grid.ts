@@ -122,7 +122,7 @@ export class Grid {
   wind(g: Game) {
     return this.inside(g) && inFan(g.x, g.z)
       ? strong(g.patrol.time)
-        ? 1.65
+        ? g.buffs.wind
         : 0.18
       : 0;
   }

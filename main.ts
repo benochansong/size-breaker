@@ -21,16 +21,35 @@ import {
   steel,
   orange,
 } from "./world.ts";
+import { Cores, available } from "./cores.ts";
+import { openLab, cancelLab, nearLab, reason, burstHud } from "./lab.ts";
+let storage: Storage | undefined;
+try {
+  storage = window.localStorage;
+} catch {}
+const cores = new Cores(storage);
+if (!storage) cores.session = true;
+function setting(key: string, value?: string) {
+  try {
+    if (value !== undefined) storage?.setItem(key, value);
+    return storage?.getItem(key);
+  } catch {
+    return null;
+  }
+}
+let rewardTime = 0,
+  rewards: string[] = [],
+  unlockNotice = false;
 const $ = (id: string) => document.getElementById(id)!;
 const canvas = renderer.domElement,
   menu = document.querySelector("main")!;
 let range = new Range(),
   picked: ReturnType<Range["candidate"]>;
-let g = new Game(),
+let g = new Game(cores),
   mode = "title",
-  ko = localStorage.lang === "ko",
-  sound = localStorage.audio !== "off",
-  shake = localStorage.shake !== "off";
+  ko = setting("lang") === "ko",
+  sound = setting("audio") !== "off",
+  shake = setting("shake") !== "off";
 const strings: Record<string, string[]> = {
   gridSpace: [
     "Transform in the open beyond the hatch",
@@ -328,6 +347,10 @@ const parts = Array.from({ length: 54 }, (_, i) => ({
   life: 0,
 }));
 function fx(e: string) {
+  if (e === "burst") {
+    tone(67, 0.74, 0.39, "triangle");
+    tone(135, 0.35, 0.18);
+  }
   if (e === "laserCue") tone(1060, 0.13, 0.09);
   if (e === "trip") {
     clear();
@@ -421,7 +444,18 @@ function clear() {
   keys.clear();
   range.cancel();
 }
+function lab() {
+  const resume = mode === "run";
+  if (resume) pause();
+  openLab(g, range, ko, !resume && mode === "pause", () => {
+    if (mode === "title") range.configure(g, true);
+    show();
+    if (resume) $("play").click();
+  });
+}
+$("labOpen").onclick = lab;
 function show() {
+  $("labOpen").textContent = ko ? "⬡ 코어 연구실" : "⬡ Core Lab";
   const end = mode === "win",
     title = mode === "title";
   menu.hidden = mode === "run";
@@ -544,13 +578,13 @@ for (const id of ["ko", "en", "audio", "shake"])
   $(id).onclick = () => {
     if (id === "audio") {
       sound = !sound;
-      localStorage.audio = sound ? "on" : "off";
+      setting("audio", sound ? "on" : "off");
       if (audio) master.gain.value = +sound;
     } else if (id === "shake") {
       shake = !shake;
-      localStorage.shake = shake ? "on" : "off";
+      setting("shake", shake ? "on" : "off");
     } else {
-      localStorage.lang = id;
+      setting("lang", id);
       ko = id === "ko";
     }
     show();
@@ -562,7 +596,9 @@ function reset() {
   range = new Range();
   picked = undefined;
   clearRange();
-  g = new Game();
+  g = new Game(cores);
+  range.configure(g, true);
+  rewardTime = 0;
   for (const p of parts) p.life = 0;
   bank = 0;
   for (const o of playing) o.stop();
@@ -621,6 +657,10 @@ document.onpointerlockchange = () => {
 window.onblur = pause;
 window.onkeydown = (e) => {
   if (e.repeat) return;
+  if (!$("lab").hidden) {
+    if (e.code === "Escape") cancelLab();
+    return;
+  }
   if (mode !== "run") {
     if (e.code === "KeyR" && mode !== "title") {
       reset();
@@ -666,6 +706,7 @@ window.onkeydown = (e) => {
     return;
   }
   if (e.code === "KeyE") {
+    if (nearLab(g, sight()) && available(g, range)) return lab();
     if (nearPort(g, sight())) {
       if (g.form !== 1) return g.note("human");
       clear();
@@ -779,6 +820,13 @@ function frame(now: number) {
       g.tick(held("D") - held("A"), held("W") - held("S"));
       range.tick(g);
       g.patrol.tick(g, dt);
+      const unlocked = cores.unlocked;
+      const added = cores.record(g, range);
+      if (added.length) {
+        rewardTime = 3.5;
+        rewards = added;
+        unlockNotice = !unlocked && cores.unlocked;
+      }
       bank -= dt;
       g.events.splice(0).forEach(fx);
       g.chain.events.splice(0).forEach(yardFx);
@@ -842,9 +890,11 @@ function frame(now: number) {
       t("glove") +
       "　" +
       "◆".repeat(range.cells) +
-      "◇".repeat(2 - range.cells) +
-      '　<progress max="3" value="' +
-      (range.cells === 2 ? 3 : range.regen) +
+      "◇".repeat(range.capacity - range.cells) +
+      '　<progress max="' +
+      range.interval +
+      '" value="' +
+      (range.cells === range.capacity ? range.interval : range.regen) +
       '"></progress>';
     $("challenge").innerHTML = air
       ? (ready && current.through && range.cells
@@ -1064,6 +1114,8 @@ function frame(now: number) {
       }
     } else if (inside(g) && g.x < 29)
       $("training").textContent = t("patrol") + "  •  E";
+    if (nearLab(g, sight()) && available(g, range))
+      $("toast").textContent = "E  " + $("labOpen").textContent;
     const sizes = ["MICRO", "HUMAN", "TITAN"]
       .map(
         (k, i) =>
@@ -1078,8 +1130,28 @@ function frame(now: number) {
       .join("");
     if ($("sizes").innerHTML !== sizes) $("sizes").innerHTML = sizes;
   }
+  burstHud(g, ko);
+  if (mode !== "pause" && $("lab").hidden) rewardTime -= delta;
+  $("session").textContent = cores.session
+    ? ko
+      ? "이 세션에서만 유지됩니다"
+      : "Saved for this session only"
+    : "";
+  $("reward").textContent =
+    rewardTime > 0 && $("lab").hidden
+      ? (ko ? "코어 +" : "Core +") +
+        rewards.length +
+        " · " +
+        reason(rewards, ko) +
+        (unlockNotice
+          ? ko
+            ? " · 크기 폭발 해금"
+            : " · SIZE BURST unlocked"
+          : "")
+      : "";
   renderer.render(scene, cam);
   requestAnimationFrame(frame);
 }
+range.configure(g, true);
 show();
 requestAnimationFrame(frame);

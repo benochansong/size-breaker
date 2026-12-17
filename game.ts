@@ -50,7 +50,14 @@ export const solids = [
 ];
 export const clamp = (n: number, l: number, h: number) =>
   Math.max(l, Math.min(n, h));
+import { Cores, stats, bench } from "./cores.ts";
 export class Game {
+  cores: Cores;
+  buffs: ReturnType<typeof stats>;
+  constructor(cores = new Cores()) {
+    this.cores = cores;
+    this.buffs = stats(cores.bought);
+  }
   x = 0;
   y = 0;
   z = 16;
@@ -93,6 +100,7 @@ export class Game {
     if (this.patrol.district) return this.patrol.blocks;
     const blocks = [
       ...solids,
+      bench,
       this.crate,
       stand,
       ...this.chain.blocks,
@@ -146,6 +154,9 @@ export class Game {
       if (c.waiting) return;
     }
     if (this.stage === 3 || this.shift || this.freeze || this.attack) return;
+    const burst = this.patrol.burst;
+    if (key === "KeyG") return burst.toggle(this);
+    if (key === "Digit2" || key === "Space") burst.until = 0;
     const i = ["Digit1", "Digit2", "Digit3"].indexOf(key);
     if (i >= 0 && i !== this.form) {
       const air = active && i === 2 && this.form === 1 && c.airborne(this);
@@ -160,6 +171,8 @@ export class Game {
         );
       }
       c.airShift = air;
+      burst.casting =
+        !!burst.until && i === 2 && burst.ground(this) && now < burst.until;
       this.target = i;
       this.shift = 0.000001;
       this.events.push("shift");
@@ -242,6 +255,7 @@ export class Game {
         this.shift = 0;
         if (hold) c.usedHold = true;
         if (active && !this.fits(this.x, this.y, this.z, forms[this.target])) {
+          this.patrol.burst.casting = false;
           this.target = this.form;
           c.cancelInput();
           c.airShift = false;
@@ -249,6 +263,7 @@ export class Game {
           return;
         }
         this.form = this.target;
+        this.patrol.burst.emit(this);
         this.changes++;
         c.airShift = false;
         if (active && c.queued) c.beginSlam(this);
