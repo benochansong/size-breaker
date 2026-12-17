@@ -249,3 +249,23 @@ main.short h1 {
   height: 0.72em;
   accent-color: #64ffe2;
 }
+.bot {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 0.3em 0.6em;
+  border-bottom: 3px solid;
+  background: #091623e6;
+  color: #fff5e6;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+#back {
+  background: #172f43;
+  color: #85fff1;
+  padding: 1em 1.5em;
+  margin-left: 1em;
+  opacity: 1;
+}
+main.short {
+  padding-top: 12vh;
+}

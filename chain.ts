@@ -127,7 +127,7 @@ export class Chain {
       return new V((point.y - H) * this.omega, -(point.x - X) * this.omega, 0);
     return new V();
   }
-  private burst(p: V, kind: string, count: number) {
+  burst(p: V, kind: string, count: number) {
     for (let i = 0; i < count; i++) {
       const f = this.debris[this.cursor++ % this.debris.length];
       f.kind = kind;

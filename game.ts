@@ -1,5 +1,6 @@
 import { armor, stand, crateAt } from "./lane.ts";
 import { Chain, rig } from "./chain.ts";
+import { Patrol, obstacles } from "./patrol.ts";
 export const forms = [
   { h: 0.09, r: 0.022, s: 1.3, j: 0.04, d: 0.24, a: 0.1 },
   { h: 1.8, r: 0.36, s: 5.5, j: 1, d: 4.2, a: 1.8 },
@@ -23,9 +24,12 @@ export const walls = [
   [9, 0.18, 0, 0.8, 15.82, 2],
   [0, 14, 0, 12, 2, 2],
   ...[-1, 1].flatMap((i) => [
-    i === -1 ? [-23, 0, -14.5, 2, 16, 31] : [23, 0, 0, 2, 16, 60],
+    i === -1 ? [-23, 0, -14.5, 2, 16, 31] : [23, 0, -14.5, 2, 16, 31],
     [0, 0, i * 29, 44, 16, 2],
   ]),
+  [38, 0, 0, 32, 16, 2],
+  [55, 0, 14, 2, 16, 30],
+  [38, 0, 29, 32, 16, 2],
   [-32, 0, 0, 20, 16, 2],
   [-43, 0, 14, 2, 16, 30],
   [-32, 0, 29, 20, 16, 2],
@@ -37,6 +41,7 @@ export const solids = [
   cover,
   rack,
   ...walls,
+  ...obstacles,
   ...cargo,
   lift,
   consoleBox,
@@ -78,11 +83,18 @@ export class Game {
     };
   }
   chain = new Chain();
+  patrol = new Patrol();
   level = 2;
   crate = crateAt(2);
   broken = false;
   get blocks() {
-    const blocks = [...solids, this.crate, stand, ...this.chain.blocks];
+    const blocks = [
+      ...solids,
+      this.crate,
+      stand,
+      ...this.chain.blocks,
+      ...this.patrol.blocks,
+    ];
     if (!this.broken) blocks.push(armor);
     if (this.stage < 2) blocks.push(door);
     return blocks;
@@ -137,6 +149,7 @@ export class Game {
     }
   }
   strike() {
+    this.patrol.punch(this, forms[this.form].a);
     if (this.form === 2 && this.chain.punch(this, forms[2].a)) return;
     if (this.stage >= 2) return;
     const dx = clamp(this.x, -6, 6) - this.x,
@@ -231,6 +244,7 @@ export class Game {
     }
     if (this.z < -1.02) this.passed = true;
     if (
+      !this.patrol.active &&
       this.stage === 2 &&
       Math.hypot(this.x, this.z - 21) <= 3 &&
       this.y === 0

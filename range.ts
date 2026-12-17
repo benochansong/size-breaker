@@ -13,6 +13,7 @@ import {
 } from "./lane.ts";
 import { impact } from "./chain.ts";
 import { dt, Game, door, consoleBox, solids } from "./game.ts";
+import { arenaCrate, Sentinel } from "./patrol.ts";
 export const config = {
   min: 9,
   max: 22,
@@ -137,6 +138,7 @@ export function step(p: V, v: V, r: number, blocks: number[][]) {
 }
 type State = "ready" | "held" | "flight" | "rest";
 class Stone {
+  patrolAttempt = 0;
   collision: ReturnType<typeof impact> | null = null;
   attempt = 0;
   serial = 0;
@@ -213,7 +215,11 @@ export class Range {
       )
     );
   }
+  barrel?: Sentinel;
+  arenaSelected = false;
   selected(g: Game, origin: V, look: V) {
+    this.arenaSelected = false;
+    this.barrel = undefined;
     if (!this.aiming || this.held || g.form !== 1 || g.shift) return false;
     const hit = sweep(
       origin,
@@ -221,30 +227,58 @@ export class Range {
       0,
       obstacles(g),
     );
-    return hit?.object === g.crate;
+    let nearest = hit ? origin.distanceTo(hit.p) : 18;
+    if (g.patrol.active && g.patrol.time >= 2)
+      for (const b of g.patrol.living) {
+        if (b.disabled || b.sensor.distanceTo(body(g)) > 18) continue;
+        // Sample the forward barrel with overlapping selection spheres.
+        for (const t of [0.55, 0.7, 0.85, 1]) {
+          const v = b.sensor.lerp(b.muzzle, t).sub(origin),
+            depth = v.dot(look);
+          const lateral = v.lengthSq() - depth * depth;
+          if (depth <= 0 || lateral > 0.36 ** 2) continue;
+          const front = depth - Math.sqrt(0.36 ** 2 - lateral);
+          if (front < nearest) {
+            nearest = front;
+            this.barrel = b;
+          }
+        }
+      }
+    if (this.barrel) return false;
+    this.arenaSelected = hit?.object === g.patrol.crate;
+    return this.arenaSelected || hit?.object === g.crate;
   }
   canResize(g: Game, level: number) {
     if (level < 0 || level > 2) return false;
-    const next = crateAt(level),
+    const crate = this.arenaSelected ? g.patrol.crate : g.crate;
+    const next = this.arenaSelected ? arenaCrate(level) : crateAt(level),
       [x, , z, w, h] = next;
     const horizontal = Math.hypot(
       Math.max(0, Math.abs(g.x - x) - w / 2),
       Math.max(0, Math.abs(g.z - z) - w / 2),
     );
     const onTop =
-      Math.abs(g.y - g.crate[4]) < epsilon &&
-      Math.max(Math.abs(g.x - x), Math.abs(g.z - z)) <=
-        g.crate[3] / 2 + g.body.r;
+      Math.abs(g.y - crate[4]) < epsilon &&
+      Math.max(Math.abs(g.x - x), Math.abs(g.z - z)) <= crate[3] / 2 + g.body.r;
     return (
       !onTop &&
       !(horizontal < g.body.r - epsilon && g.y < h - epsilon) &&
-      !obstacles(g).some((b) => b !== g.crate && overlaps(next, b)) &&
+      !obstacles(g).some((b) => b !== crate && overlaps(next, b)) &&
       !this.stones.some((s) => gap(s.p, next) < s.r - epsilon)
     );
   }
   glove(g: Game, key: string, selected: boolean) {
     if (g.shift || g.stage === 3 || g.form !== 1) return;
     const s = key === "KeyF" ? this.current(g) : undefined;
+    if (key === "KeyQ" && this.barrel && !this.held && this.aiming) {
+      if (!this.cells) return g.note("empty");
+      if (g.patrol.disable(this.barrel, g)) {
+        this.cells--;
+        this.barrel = undefined;
+        g.note("silenced");
+      }
+      return;
+    }
     if (!s && (!selected || this.held)) return;
     if (!this.cells) return g.note("empty");
     if (s) {
@@ -254,10 +288,15 @@ export class Range {
       this.pulseAge = 0;
       g.events.push("grow");
     } else {
-      const level = g.level + (key === "KeyF" ? 1 : -1);
+      const level =
+        (this.arenaSelected ? g.patrol.level : g.level) +
+        (key === "KeyF" ? 1 : -1);
       if (!this.canResize(g, level)) return g.note("tight");
-      g.level = level;
-      g.crate = crateAt(level);
+      if (this.arenaSelected) g.patrol.resize(level);
+      else {
+        g.level = level;
+        g.crate = crateAt(level);
+      }
       g.events.push("shift");
     }
     this.cells--;
@@ -415,6 +454,7 @@ export class Range {
     this.latest = s.id;
     s.serial = ++this.sequence;
     s.attempt = g.chain.attempt;
+    s.patrolAttempt = g.patrol.attempt;
     s.collision = this.lastImpact = null;
     s.entered = s.through = false;
     s.age = 0;
@@ -466,25 +506,27 @@ export class Range {
         if (s.thrown !== null) {
           this.first = hit;
           const b = hit.object;
-          const id =
-            g.chain.identify(b) ??
-            (hit.id >= 0
-              ? "target" + hit.id
-              : b === door
-                ? "gate"
-                : b === armor
-                  ? "armor"
-                  : b === g.crate
-                    ? "crate"
-                    : b === consoleBox
-                      ? "terminal"
-                      : Array.isArray(b)
-                        ? posts.includes(b)
-                          ? "post" + posts.indexOf(b)
-                          : solids.includes(b)
-                            ? "solid" + solids.indexOf(b)
-                            : "ringStand"
-                        : "floor");
+          const bot = g.patrol.living.find((o) => o.hull === b);
+          const id = bot
+            ? "sentinel" + bot.id
+            : (g.chain.identify(b) ??
+              (hit.id >= 0
+                ? "target" + hit.id
+                : b === door
+                  ? "gate"
+                  : b === armor
+                    ? "armor"
+                    : b === g.crate
+                      ? "crate"
+                      : b === consoleBox
+                        ? "terminal"
+                        : Array.isArray(b)
+                          ? posts.includes(b)
+                            ? "post" + posts.indexOf(b)
+                            : solids.includes(b)
+                              ? "solid" + solids.indexOf(b)
+                              : "ringStand"
+                          : "floor"));
           const surface = s.p.clone().addScaledVector(hit.n, -s.r);
           const incoming = s.v.clone();
           const interval =
@@ -506,6 +548,7 @@ export class Range {
             g.chain.motion(id, surface),
           );
           g.chain.contact(this.lastImpact, g);
+          g.patrol.rock(g, b, s.serial, this.lastImpact.large, s.patrolAttempt);
           s.thrown = null;
           const big = s.r === large;
           if (big) {
@@ -540,7 +583,7 @@ export class Range {
       }
       if (
         s.p.x < -42 ||
-        s.p.x > 22 ||
+        s.p.x > 54 ||
         Math.abs(s.p.z) > 28 ||
         s.p.y < 0 ||
         s.age > 9

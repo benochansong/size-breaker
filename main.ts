@@ -1,3 +1,5 @@
+import { drawPatrol } from "./guards.ts";
+import { inside } from "./patrol.ts";
 import { Chain, canRestore } from "./chain.ts";
 import { drawYard } from "./yard.ts";
 import { challenge } from "./challenge.ts";
@@ -25,6 +27,28 @@ let g = new Game(),
   sound = localStorage.audio !== "off",
   shake = localStorage.shake !== "off";
 const strings: Record<string, string[]> = {
+  patrol: ["SENTINEL PATROL", "경비 구역"],
+  startPatrol: ["E   Activate sentinels", "E   경비 훈련 시작"],
+  disabled: ["Q   Shrink barrel", "Q   포신 축소"],
+  silenced: ["Barrel disabled • 5 s", "포신 축소 · 5초"],
+  warm: ["Activating sentinels", "로봇 기동 중"],
+  exitWarning: [
+    "Outside zone • Training ends in 3 s",
+    "구역 이탈 · 3초 후 훈련 종료",
+  ],
+  combat: [
+    "RMB + Q  Shrink barrel   /   3  TITAN",
+    "우클릭 + Q 포신 축소   /   3 거대화",
+  ],
+  hide: ["Hide under the pipe", "배관 아래로 숨으세요"],
+  smash: ["Close in and punch • LMB", "접근 후 좌클릭으로 타격"],
+  hp: ["HP", "체력"],
+  kills: ["Destroyed", "파괴"],
+  retry: ["Retry", "다시 도전"],
+  back: ["Return to dock", "하역장으로 복귀"],
+  patrolwin: ["ZONE CLEAR", "경비 구역 완료"],
+  patrolloss: ["DEFEATED", "훈련 실패"],
+  patrolleft: ["OUT OF ZONE", "구역 이탈"],
   chain: ["CHAIN REACTION", "연쇄 파괴"],
   chainGoal: [
     "Break the orange lock with a boulder → Drum breaks both walls",
@@ -208,6 +232,20 @@ const parts = Array.from({ length: 54 }, (_, i) => ({
   life: 0,
 }));
 function fx(e: string) {
+  if (e === "boot") {
+    tone(210, 0.8);
+    tone(640, 0.68);
+  }
+  if (e === "alarm") tone(1120, 0.37, 0.11, "square");
+  if (e === "scan") tone(790, 0.5, 0.07);
+  if (e === "chargeBot") tone(480, 0.86, 0.11, "triangle");
+  if (e === "cut") tone(1820, 0.26, 0.14, "triangle");
+  if (e === "pulse") tone(850, 0.19, 0.07, "sawtooth");
+  if (e === "wound") tone(135, 0.25, 0.18);
+  if (e === "wreck") {
+    tone(90, 0.66, 0.43, "triangle");
+    tone(370, 0.24, 0.09, "sawtooth");
+  }
   if (e === "through") tone(1590, 0.21);
   if (e === "grow" || e === "impact" || e === "armor")
     tone(96, 0.52, 0.46, "triangle");
@@ -275,27 +313,36 @@ function show() {
   document.documentElement.lang = ko ? "ko" : "en";
   if (!title) document.querySelector("h1")!.textContent = t(mode);
   $("play").textContent = t(title ? "play" : end ? "again" : "resume");
-  $("result").innerHTML = end
-    ? t("time") +
-      " " +
-      g.time.toFixed(2) +
-      " s<br>" +
-      t("changes") +
-      " " +
-      g.changes +
-      "<br>" +
-      t("score") +
-      " " +
-      range.scored.size +
-      "/3<br>" +
-      t("ring") +
-      " · " +
-      t(g.broken ? "done" : "skip") +
-      "<br>" +
-      t("chain") +
-      " · " +
-      t(g.chain.won ? "done" : "skip")
-    : "";
+  $("back").hidden = !g.patrol.complete;
+  $("back").textContent = t("back");
+  if (g.patrol.complete) $("play").textContent = t("retry");
+  $("result").innerHTML = g.patrol.complete
+    ? t("kills") + "  " + g.patrol.kills + "/2"
+    : end
+      ? t("time") +
+        " " +
+        g.time.toFixed(2) +
+        " s<br>" +
+        t("changes") +
+        " " +
+        g.changes +
+        "<br>" +
+        t("score") +
+        " " +
+        range.scored.size +
+        "/3<br>" +
+        t("ring") +
+        " · " +
+        t(g.broken ? "done" : "skip") +
+        "<br>" +
+        t("chain") +
+        " · " +
+        t(g.chain.won ? "done" : "skip") +
+        "<br>" +
+        t("patrol") +
+        " · " +
+        t(g.patrol.won ? "done" : "skip")
+      : "";
   for (const [id, on] of [
     ["audio", sound],
     ["shake", shake],
@@ -334,6 +381,11 @@ function reset() {
   playing.clear();
   if (audio) hum.gain.value = 0;
 }
+let returnDock = false;
+$("back").onclick = () => {
+  returnDock = true;
+  $("play").click();
+};
 $("play").onclick = () => {
   init();
   canvas.requestPointerLock()?.catch(() => {
@@ -352,6 +404,13 @@ function pause() {
 document.onpointerlockchange = () => {
   if (document.pointerLockElement === canvas) {
     if (mode === "win") reset();
+    if (g.patrol.complete) {
+      for (const o of playing) o.stop();
+      if (returnDock) g.patrol.leave(g);
+      else g.patrol.start(g, true);
+      returnDock = false;
+      bank = 0;
+    }
     clear();
     mode = "run";
     prev = Math.max(prev, performance.now());
@@ -378,6 +437,13 @@ window.onkeydown = (e) => {
     return;
   }
   if (e.code === "KeyE") {
+    if (g.patrol.near(g, sight())) {
+      if (g.form !== 1) return g.note("human");
+      g.patrol.start(g);
+      g.yaw = g.face = -Math.PI / 2;
+      g.pitch = 0.06;
+      return;
+    }
     if (canRestore(g, sight())) {
       hushYard();
       g.chain = new Chain(g.chain.attempt + 1, g.chain.won);
@@ -423,9 +489,14 @@ function frame(now: number) {
     while (bank >= dt - 1e-9) {
       g.tick(held("D") - held("A"), held("W") - held("S"));
       range.tick(g);
+      g.patrol.tick(g, dt);
       bank -= dt;
       g.events.splice(0).forEach(fx);
       g.chain.events.splice(0).forEach(yardFx);
+      if (g.patrol.complete) {
+        bank = 0;
+        break;
+      }
       for (const p of parts)
         if (p.life > 0) {
           p.life -= dt;
@@ -441,7 +512,12 @@ function frame(now: number) {
       roll.gain.value = Math.min(0.11, v * 0.017);
     }
     if (hum) hum.gain.value = g.form === 0 && g.stage !== 3 ? 0.045 : 0;
-    if (g.stage === 3) {
+    if (g.patrol.complete) {
+      mode = "patrol" + g.patrol.mode;
+      clear();
+      show();
+      document.exitPointerLock();
+    } else if (g.stage === 3) {
       mode = "win";
       show();
       document.exitPointerLock();
@@ -452,6 +528,7 @@ function frame(now: number) {
   drawYard(g.chain);
   renderWorld(g, mode === "title", range.zoom);
   picked = training(g, range, mode === "run" ? delta : 0);
+  drawPatrol(g, range);
   if (mode !== "run") challenge(g, range, false);
   if (mode === "run") {
     const selected = range.selected(g, cam.position, sight());
@@ -459,6 +536,7 @@ function frame(now: number) {
     const current = range.current(g);
     const air = current && g.form === 1 && !g.shift;
     const ready = air && range.clearSpace(g, current.p);
+    const level = range.arenaSelected ? g.patrol.level : g.level;
     const hint = (idx: number, key: string) =>
       t(key) + (range.canResize(g, idx) && range.cells ? "" : " ×");
     const yard = g.x < -21 && g.z > 1;
@@ -479,7 +557,7 @@ function frame(now: number) {
         (1 - current.age).toFixed(2) +
         " s"
       : selected
-        ? hint(g.level - 1, "shrink") + "　" + hint(g.level + 1, "grow")
+        ? hint(level - 1, "shrink") + "　" + hint(level + 1, "grow")
         : nearLine
           ? t("ring") +
             "<br>" +
@@ -506,7 +584,8 @@ function frame(now: number) {
     if (shake)
       cam.position.y +=
         Math.sin(now) *
-        (g.chain.shake * 0.55 +
+        (g.patrol.shake +
+          g.chain.shake * 0.55 +
           g.freeze * 1.5 +
           Math.max(0, 0.12 - range.breakAge) * 0.4);
     const goal =
@@ -564,6 +643,38 @@ function frame(now: number) {
       clamp(p.z > 1 ? 47 : (goal === "vent" ? 56 : 45) - p.y * 50, 19, 70) +
       "%";
     pin.hidden = yard || distance < 1.8 || nearLine || !!air;
+    const battle = g.patrol;
+    if (battle.near(g, sight()))
+      $("toast").textContent = t(g.form === 1 ? "startPatrol" : "human");
+    if (battle.active) {
+      pin.hidden = true;
+      $("clock").textContent =
+        t("patrol") + "   /   " + battle.time.toFixed(1) + " s";
+      $("objective").textContent =
+        t("hp") +
+        " " +
+        battle.hp +
+        "   ·   " +
+        t("kills") +
+        " " +
+        battle.kills +
+        "/2";
+      $("training").textContent = battle.outside
+        ? t("exitWarning")
+        : battle.time < 2
+          ? t("warm")
+          : t(
+              g.form === 0
+                ? "hide"
+                : g.form === 2
+                  ? "smash"
+                  : range.held
+                    ? "power"
+                    : "combat",
+            );
+      if (range.barrel && !air) $("challenge").textContent = t("disabled");
+    } else if (inside(g) && g.x < 29)
+      $("training").textContent = t("patrol") + "  •  E";
     const sizes = ["MICRO", "HUMAN", "TITAN"]
       .map(
         (k, i) =>

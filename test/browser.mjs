@@ -86,6 +86,14 @@ try {
       };
       window.predict = () => render.prediction;
     });
+    if (process.env.PATROL) {
+      const { runPatrol } = await import("./combat.mjs");
+      await runPatrol({ p, run, press, walk, click, read, punch });
+      {
+        console.log("combat errors", errors);
+        assert.deepEqual(errors, []);
+      }
+    }
     if (process.env.CHAIN) {
       const { runChain } = await import("./yard.mjs");
       await runChain({ p, run, press, walk, click, read });
@@ -315,6 +323,8 @@ try {
     assert.match(await read(), /고리 너머 · 성공/);
   if (process.env.CHAIN && process.env.RANGE === "60")
     assert.match(await read(), /연쇄 파괴 · 성공/);
+  if (process.env.PATROL && process.env.RANGE === "60")
+    assert.match(await read(), /경비 구역 · 성공/);
   assert.match(await read(), /탈출 성공/);
   console.log(await read());
   await click();

@@ -42,6 +42,10 @@ for (const s of [-1, 1]) {
         true,
       ).rotation.z = -k * a * 0.8;
 }
+const eastCrate = crate.clone();
+eastCrate.position.set(34, 0, 18);
+eastCrate.rotation.y = -Math.PI / 2;
+scene.add(eastCrate);
 function edges(dashed: boolean) {
   const geo = new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1));
   const mat = dashed
@@ -120,13 +124,15 @@ const trail = [1, 2, 3].map(() =>
 );
 export function challenge(g: Game, r: Range, selected: boolean) {
   crate.scale.setScalar(g.crate[3]);
+  eastCrate.scale.setScalar(g.patrol.crate[3]);
+  const owner = r.arenaSelected ? g.patrol : g;
   const stone = r.current(g);
   for (const [i, line] of [smaller, active, bigger].entries()) {
-    const level = g.level + i - 1,
+    const level = owner.level + i - 1,
       d = sizes[level];
     line.visible = selected && !!d && !(i === 2 && stone);
     if (!line.visible) continue;
-    line.position.set(x, d / 2, 18);
+    line.position.set(owner.crate[0], d / 2, 18);
     line.scale.setScalar(d + 0.018);
     line.material.color.setHex(
       i === 1 ? yellow : r.canResize(g, level) && r.cells ? cyan : orange,

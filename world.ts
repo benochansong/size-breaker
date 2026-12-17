@@ -151,13 +151,17 @@ const annex = floor.clone();
 annex.geometry = new T.PlaneGeometry(20, 28);
 annex.position.set(-32, 0, 14);
 scene.add(annex);
+const east = floor.clone();
+east.geometry = new T.PlaneGeometry(32, 28);
+east.position.set(38, 0, 14);
+scene.add(east);
 for (const [i, [x, y, z, w, h, d]] of walls.entries()) {
   box(fixed, i >= 5 ? 0x36485a : steel, x, y + h / 2, z, w, h, d);
 }
 for (const s of [-1, 1]) {
   for (let i = -26; i <= 26; i += 4) {
-    if (s > 0 || i < 0) box(fixed, ink, 21.85 * s, 8, i, 0.4, 16, 0.35);
-    if (s > 0 || i < 0) box(fixed, steel, 21.63 * s, 4, i, 0.08, 7, 0.27);
+    if (i < 0) box(fixed, ink, 21.85 * s, 8, i, 0.4, 16, 0.35);
+    if (i < 0) box(fixed, steel, 21.63 * s, 4, i, 0.08, 7, 0.27);
     if (Math.abs(i) < 22) box(fixed, ink, i, 8, 27.85 * s, 0.34, 16, 0.4);
   }
   for (let x = -21; x <= 21; x += 1.5)
@@ -187,7 +191,7 @@ for (const s of [-1, 1]) {
   for (let i = 0; i < 2; i++) {
     const crane = group(
       fixed,
-      s * (9 + i * (s < 0 ? 37 : 22)),
+      s * (9 + i * (s < 0 ? 37 : 49)),
       0,
       -14 + i * 30,
     );
