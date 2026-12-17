@@ -11,3 +11,6 @@ footer,#toast,#pin{left:50%;transform:translateX(-50%);text-align:center;white-s
 #result{font-size:2.8vh;line-height:1.65;margin-bottom:3vh}
 main.short h1{font-size:7vh;line-height:1.1;margin:3vh 0}
 
+#training,#power{position:absolute;background:#071524dd;padding:.8em 1.1em;right:3vw;top:5vh;border-right:3px solid #ff883d}
+#training:empty{display:none}#power{top:70%;left:17%;right:auto;width:18em;transform:translateX(-50%);text-align:center;border:0;padding:.5em}
+.holding #toast{left:17%;bottom:30%}.holding #pin{display:none}#power div{position:absolute;left:0;bottom:0;height:4px;background:#63f7e1}

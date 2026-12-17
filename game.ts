@@ -9,7 +9,8 @@ export const lift=[15,0,6,2,2.8,4]
 export const consoleBox=[9,0,-4,.84,1.5,.68]
 export const walls=[[-14,0,0,16,16,2],[7.3,0,0,2.6,16,2],[15.7,0,0,12.6,16,2],[9,.18,0,.8,15.82,2],[0,14,0,12,2,2],
  ...[-1,1].flatMap(i=>[[i*23,0,0,2,16,60],[0,0,i*29,44,16,2]])]
-export const solids=[...walls,...cargo,lift,consoleBox]
+export const cover=[-8,0,5.4,2.8,1.78,.43], rack=[-6.6,0,15.7,1.86,.72,.56]
+export const solids=[[-4.35,0,14.3,2,.56,.36],cover,rack,...walls,...cargo,lift,consoleBox]
 export const clamp=(n:number,l:number,h:number)=>Math.max(l,Math.min(n,h))
 export class Game{
  x=0;y=0;z=16;vy=0;yaw=0;pitch=-.065;face=0;form=1;target=1;shift=0;changes=0

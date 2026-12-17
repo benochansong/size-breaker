@@ -1,10 +1,14 @@
+import {Range} from './range.ts'
+import {training,impact,sight,clearRange} from './training.ts'
 import * as T from 'three'
 import {Game,dt,clamp} from './game.ts'
 import {scene,renderer,cam,renderWorld,box,steel,orange} from './world.ts'
 const $=(id:string)=>document.getElementById(id)!
 const canvas=renderer.domElement,menu=document.querySelector('main')!
+let range=new Range(),picked:ReturnType<Range['candidate']>
 let g=new Game(),mode='title',ko=localStorage.lang==='ko',sound=localStorage.audio!=='off',shake=localStorage.shake!=='off'
 const strings:Record<string,string[]>={
+pick:['E  Pick up','E  집기'],drop:['E  Put down','E  내려놓기'],blocked:['Not enough room ahead','앞 공간이 좁습니다'],training:['Optional training · Targets','선택 훈련 · 표적'],power:['Power','충전'],score:['Targets hit','명중한 표적'],throw:['RMB  Aim  ·  Hold LMB to charge, release to throw  ·  E  Put down  ·  Esc  Pause  ·  R  Reset','우클릭 조준  ·  좌클릭 길게 충전 후 놓아 투척  ·  E 내려놓기  ·  Esc 일시정지  ·  R 초기화'],
 play:['Play','시작'],pause:['PAUSED','일시정지'],resume:['Resume','계속하기'],win:['EXTRACTED','탈출 성공'],again:['Retry','다시 하기'],
 space:['Move to a wider area','더 넓은 곳으로 이동하세요'],near:['Move closer to the terminal','단말기에 접근하세요'],human:['Switch to HUMAN • 2','2번으로 HUMAN 전환'],open:['Shield disabled','방어막 해제'],locked:['Locked • Enter the MICRO vent','잠금 유지 · MICRO 정비구로 진입하세요'],titan:['Switch to TITAN • 3','3번으로 TITAN 전환'],crack:['Armor cracked • One more hit','장갑 균열 · 한 번 더 타격하세요'],
 vent:['Enter the vent as MICRO • 1','1번 MICRO로 정비구 침투'],terminal:['Disable shield • HUMAN + E','HUMAN으로 단말기 작동 · E'],gate:['Break Gate 07 • TITAN + LMB','TITAN으로 07번 문 파괴 · 좌클릭'],exit:['Return to the exit pad','탈출 패드로 귀환'],
@@ -26,6 +30,9 @@ function tone(freq:number,duration=.26,vol=.16,type:OscillatorType='sine'){
 }
 const parts=Array.from({length:54},(_,i)=>({m:box(scene,i<12?steel:0xe1ba90,0,0,0,1,1,1),v:new T.Vector3(),life:0}))
 function fx(e:string){
+ if(e==='ping'){impact(range);tone(1320,.4,.18,'triangle');tone(1950,.31)}
+ if(e==='pick')tone(610,.14)
+ if(e==='complete'){tone(1550,.84);tone(2100,.7)}
  if(e==='break'||e==='step'){
  tone(e==='step'?82:98,.65,.55,'triangle')
  parts.forEach(({m,v},i)=>{
@@ -42,7 +49,7 @@ function fx(e:string){
  if(e==='swing')tone(155,.18)
 }
 const keys=new Set<string>()
-function clear(){keys.clear()}
+function clear(){keys.clear();range.cancel()}
 function show(){
  const end=mode==='win',title=mode==='title'
  menu.hidden=mode==='run';$('hud').hidden=!menu.hidden
@@ -50,7 +57,7 @@ function show(){
  document.documentElement.lang=ko?'ko':'en'
  if(!title)document.querySelector('h1')!.textContent=t(mode)
  $('play').textContent=t(title?'play':end?'again':'resume')
- $('result').innerHTML=end?t('time')+' '+g.time.toFixed(2)+' s<br>'+t('changes')+' '+g.changes:''
+ $('result').innerHTML=end?t('time')+' '+g.time.toFixed(2)+' s<br>'+t('changes')+' '+g.changes+'<br>'+t('score')+' '+range.scored.size+'/3':''
  for(const [id,on] of [['audio',sound],['shake',shake]] as const)$(id).textContent=t(id)+' '+(ko?(on?'켜짐':'꺼짐'):(on?'ON':'OFF'))
  $('ko').className=ko?'active':'';$('en').className=!ko?'active':''
  $('keys').textContent=t('keys')
@@ -61,7 +68,7 @@ for(const id of ['ko','en','audio','shake'])$(id).onclick=()=>{
  else{localStorage.lang=id;ko=id==='ko'}
  show()
 }
-function reset(){clear();g=new Game();for(const p of parts)p.life=0;bank=0;for(const o of playing)o.stop();playing.clear();if(audio)hum.gain.value=0}
+function reset(){clear();range=new Range();picked=undefined;clearRange();g=new Game();for(const p of parts)p.life=0;bank=0;for(const o of playing)o.stop();playing.clear();if(audio)hum.gain.value=0}
 $('play').onclick=()=>{init();canvas.requestPointerLock()?.catch(()=>{$('result').textContent=t('error')})}
 function pause(){
  if(mode!=='run')return
@@ -77,11 +84,24 @@ window.onkeydown=e=>{
  if(mode!=='run'){if(e.code==='KeyR'&&mode!=='title'){reset();mode='pause';show();void audio?.suspend()}return}
  if(e.code==='Escape')return pause()
  if(e.code==='KeyR')return reset()
- keys.add(e.code);g.action(e.code)
+ keys.add(e.code)
+ if(e.code==='KeyE'){range.use(g,picked);picked=undefined;return}
+ g.action(e.code)
+ if(g.shift&&range.held)range.drop(g)
 }
 window.onkeyup=e=>keys.delete(e.code)
 document.onmousemove=e=>{if(mode==='run'){g.yaw-=e.movementX*.0024;g.pitch=clamp(g.pitch+e.movementY*.0024,-1.2,1.21)}}
-canvas.onmousedown=e=>{if(mode==='run'&&!e.button)g.action('hit')}
+canvas.oncontextmenu=e=>e.preventDefault()
+ canvas.onmousedown=e=>{
+ if(mode!=='run')return
+ if(!e.button)range.down(g)
+ if(e.button===2&&range.held)range.aiming=true
+ }
+ window.onmouseup=e=>{
+ if(mode!=='run')return
+ if(!e.button)range.up(g,cam.position,sight())
+ if(e.button===2)range.aiming=false
+ }
 let prev=performance.now(),bank=0
 function frame(now:number){
  const delta=Math.min(.1,(now-prev)/1000);prev=now
@@ -89,7 +109,7 @@ function frame(now:number){
  bank+=delta
  const held=(k:string)=>+keys.has('Key'+k)
  while(bank>=dt){
- g.tick(held('D')-held('A'),held('W')-held('S'));bank-=dt
+ g.tick(held('D')-held('A'),held('W')-held('S'));range.tick(g);bank-=dt
  g.events.splice(0).forEach(fx)
  for(const p of parts)if(p.life>0){p.life-=dt;p.v.y-=18*dt;p.m.position.addScaledVector(p.v,dt);p.m.rotation.x+=dt*3;p.m.rotation.z+=dt}
  }
@@ -97,19 +117,26 @@ function frame(now:number){
  if(g.stage===3){mode='win';show();document.exitPointerLock();clear()}
  }
  for(const p of parts)p.m.visible=p.life>0
- renderWorld(g,mode==='title')
+ renderWorld(g,mode==='title',range.zoom)
+ picked=training(g,range,mode==='run'?delta:0)
  if(mode==='run'){
  if(shake&&g.freeze)cam.position.y+=Math.sin(now)*g.freeze*1.5
  const goal=g.stage===2?'exit':g.stage===1?'gate':g.passed?'terminal':'vent'
  $('objective').textContent=t(goal)+(g.stage===1?'   '+g.hits+'/2':'')
  $('clock').textContent='GATE 07   /   '+g.time.toFixed(1)+' s'
- $('toast').textContent=g.ttl>0?t(g.msg):!g.stage&&g.near?t(g.form===1?'use':'human'):''
+ $('toast').textContent=g.ttl>0?t(g.msg):!g.stage&&g.near?t(g.form===1?'use':'human'):picked?t('pick'):range.held?t('drop'):''
+ $('training').textContent=g.x< -3.4&&g.z>1&&g.z<21?t('training')+' '+range.scored.size+'/3':''
+ $('keys').textContent=t(range.held?'throw':'keys')
+ $('hud').classList.toggle('holding',!!range.held)
+ $('power').hidden=range.charge===null
+ $('power').firstElementChild!.setAttribute('style','width:'+range.power*100+'%')
+ $('power').lastElementChild!.textContent=t('power')+' '+Math.round(range.power*100)+'%'
  const p=new T.Vector3(...({vent:[9,.15,g.z>1.2?1.1:-1.3],terminal:[9,1.65,-4],gate:[0,7,-1],exit:[0,.4,21]}[goal]))
  const distance=p.distanceTo(new T.Vector3(g.x,g.y,g.z))
  const pin=$('pin');p.project(cam)
  pin.textContent=(p.z>1?(p.x>0?'◀ ':'▶ '):'◆ ')+distance.toFixed(1)+' m'
  pin.style.left=clamp(p.z>1?(p.x>0?5:95):50+p.x*50,5,95)+'%'
- pin.style.top=clamp(p.z>1?47:45-p.y*50,19,70)+'%'
+ pin.style.top=clamp(p.z>1?47:(goal==='vent'?56:45)-p.y*50,19,70)+'%'
  pin.hidden=distance<1.8
  const sizes=['MICRO','HUMAN','TITAN'].map((k,i)=>'<span class="'+(g.target===i?'active':'')+'">'+(i+1)+'　'+k+'</span>').join('')
  if($('sizes').innerHTML!==sizes)$('sizes').innerHTML=sizes

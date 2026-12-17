@@ -8,7 +8,7 @@ p.on('pageerror',e=>errors.push(e.message))
 await p.addInitScript(()=>{
 let next,now
 window.requestAnimationFrame=cb=>{next=cb;return 1}
-window.advance=n=>{now??=performance.now();while(n>0){const ticks=Math.min(10,n);now+=ticks*1000/120;next(now);n-=ticks}}
+window.advance=n=>{now??=performance.now();while(n>0){const ticks=Math.min(window.chunk??10,n);now+=ticks*1000/120;next(now);n-=ticks}}
 })
 await p.goto('http://127.0.0.1:5173')
 const run=n=>p.evaluate(n=>window.advance(n),n)
@@ -21,6 +21,46 @@ await run(1);await click()
 await press('3',40);await walk('w',140);await punch();assert.match(await read(),/Locked/)
 await press('Escape');await p.locator('#ko').click({force:true});await click()
 for(let i=0;i<3;i++)await press('r')
+if(process.env.RANGE){
+await p.setViewportSize({width:1920,height:1080})
+await p.evaluate(async()=>{
+ const source=name=>performance.getEntriesByType('resource').find(e=>e.name.includes('/'+name+'.ts')).name
+ const {Range}=await import(source('range'))
+ const render=await import(source('training'))
+ const tick=Range.prototype.tick
+ Range.prototype.tick=function(g){window.r=this;window.g=g;tick.call(this,g)}
+ window.predict=()=>render.prediction
+})
+await walk('s',22);await walk('a',162)
+await press('e');await p.mouse.down();await run(48);await press('Escape');await click()
+assert.equal(await p.evaluate(()=>!!window.r.held&&window.r.charge===null),true)
+await press('e');await press('e')
+let x=0,y=0
+for(const [mx,my,id] of [[-35,-52,-1],[-245,-12,0],[80,-46,1],[-35,-88,2]]){
+ if(!await p.evaluate(()=>!!window.r.held))await press('e')
+ await p.evaluate(([movementX,movementY])=>document.dispatchEvent(new MouseEvent('mousemove',{movementX,movementY})),[mx-x,my-y]);x=mx;y=my
+ await p.mouse.down({button:'right'});await p.mouse.down()
+ await run(112)
+ const predicted=await p.evaluate(()=>window.predict())
+ console.log('prediction',predicted)
+ assert.equal(predicted?.id,id)
+ if(id===-1)assert.ok(Math.abs(predicted.p.z-5.715)<.01)
+ if(id===2&&process.env.SCREEN)await p.screenshot({path:'.qa/aim.jpg'})
+ await p.mouse.up();await p.mouse.up({button:'right'})
+
+ await p.evaluate(fps=>window.chunk=120/fps,Number(process.env.RANGE))
+ await run(120)
+ await p.evaluate(()=>window.chunk=10)
+ const actual=await p.evaluate(()=>window.r.first)
+ const error=Math.hypot(...['x','y','z'].map(k=>predicted.p[k]-actual.p[k]))
+ console.log('actual',actual,'error',error)
+ assert.equal(actual.id,id);assert.ok(error<=.1)
+ if(id===-1)await run(780)
+}
+assert.match(await read(),/3\/3/)
+await p.evaluate(([movementX,movementY])=>document.dispatchEvent(new MouseEvent('mousemove',{movementX,movementY})),[-x,-y])
+await walk('d',162);await walk('w',22)
+}
 await walk('d',196);await walk('w',340);await press('1',41);await walk('w',126)
 for(const key of ['2','3']){await press(key);assert.match(await read(),/더 넓은/)}
 await walk('w',226);await press('2',43);await press('e');assert.match(await read(),/0\/2/)

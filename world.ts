@@ -31,7 +31,7 @@ export function label(p:T.Object3D,str:string,x:number,y:number,z:number,w:numbe
 }
 scene.fog=new T.FogExp2(0xffb184,.012)
 const sky=new T.Mesh(new T.SphereGeometry(180,40,24),new T.ShaderMaterial({side:T.BackSide,vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`varying vec3 v;void main(){
-vec3 n=normalize(v);float d=distance(n,normalize(vec3(.65,.59,-1.)));
+vec3 n=normalize(v);float d=distance(n,normalize(vec3(-.09,.947,-1.)));
 vec3 col=mix(vec3(1.,.36,.115),vec3(.055,.17,.37),smoothstep(.16,.86,n.y));
 col+=vec3(1.,.48,.2)*.06/(d+.03)+vec3(1.,.8,.6)*(1.-smoothstep(.052,.055,d));
 gl_FragColor=vec4(col,1.);
@@ -77,7 +77,7 @@ for(const s of [-1,1]){
  if(x%8===0)box(fixed,0xff5222,x,17.2,s,.17,.2,.17,true)
  }
  for(let i=0;i<2;i++){
- const crane=group(fixed,s*(14+i*22),0,-27+i*30)
+ const crane=group(fixed,s*(9+i*22),0,-14+i*30)
  const h=31+i*6
  for(const k of [-1,1]){box(crane,ink,k*1,h/2,0,.38,h,.5);box(crane,ink,2,h+k,0,26,.31,.6)}
  for(let j=0;j<13;j++)box(crane,ink,j*2-10,h,0,.17,2.9,.3).rotation.z=j%2?.78:-.78
@@ -203,6 +203,6 @@ export function renderWorld(g:Game,menu:boolean,aim=0){
  gate.visible=g.stage<2;shield.visible=g.stage===0;cracks.visible=g.hits===1
  screen.material.color.setHex(g.stage?orange:cyan);pad.material.color.setHex(g.stage>=2?cyan:steel)
  camera(g,aim)
- if(menu){cam.position.set(-.73,1.1,20.4);cam.lookAt(-7.8,6.1,0);hero.visible=true}
+ if(menu){cam.position.set(-.73,1.5,21.4);cam.lookAt(-8.2,7.75,0);cam.fov=68;cam.updateProjectionMatrix();hero.visible=true}
  cam.updateMatrixWorld();sky.position.copy(cam.position)
 }
