@@ -3,11 +3,13 @@ import type { Game } from "./game.ts";
 import { barrier, type Sentinel } from "./patrol.ts";
 import { impact } from "./chain.ts";
 import { tuning, type Attack } from "./combo.ts";
+import { Grid, hatch, trench } from "./grid.ts";
 export const entry = [6, 0, 20, 1, 1.5, 0.75];
 export const sector = [24, 84, -49, -1];
 export const drain = [
   [57, 0.18, -14, 3, 1.52, 6],
-  [55.55, 0, -14, 0.1, 0.18, 6],
+  [55.55, 0, -15.65, 0.1, 0.18, 2.7],
+  [55.55, 0, -12.35, 0.1, 0.18, 2.7],
   [58.45, 0, -14, 0.1, 0.18, 6],
 ];
 export const buildings = [
@@ -23,6 +25,7 @@ export const buildings = [
   [30, 0, -8, 8, 5, 6],
   [78, 0, -8, 8, 5, 6],
   ...drain,
+  ...trench,
 ];
 export const routes = [
   [
@@ -145,6 +148,7 @@ class Fall {
   }
 }
 export class District {
+  grid = new Grid();
   parts = [
     new Part("A-wall", [33, 0, -32, 7, 12, 0.35], 60),
     new Part("A1", [45, 0, -24, 1.2, 5, 1.2]),
@@ -163,6 +167,7 @@ export class District {
   get cover() {
     return [
       ...buildings,
+      ...(this.grid.open ? [] : [hatch]),
       ...this.parts.filter((p) => p.hp).map((p) => p.box),
       ...this.awning.boxes,
       ...this.tower.boxes,

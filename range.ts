@@ -228,7 +228,11 @@ export class Range {
       obstacles(g),
     );
     let nearest = hit ? origin.distanceTo(hit.p) : 18;
-    if (g.patrol.active && g.patrol.time >= g.patrol.warmup)
+    if (
+      g.patrol.active &&
+      g.patrol.circuit !== "weapons" &&
+      g.patrol.time >= g.patrol.warmup
+    )
       for (const b of g.patrol.living) {
         if (b.disabled || b.sensor.distanceTo(body(g)) > 18) continue;
         // Sample the forward barrel with overlapping selection spheres.

@@ -151,7 +151,14 @@ export function playerContact(a: V, b: V, g: Game) {
   } else if (a.y < g.y - 0.055 || a.y > g.y + h + 0.055) return Infinity;
   return lo <= hi ? lo : Infinity;
 }
+import { sheltered } from "./grid.ts";
 export class Patrol {
+  get grid() {
+    return this.district?.grid;
+  }
+  get circuit() {
+    return this.district?.grid.active(this.time);
+  }
   district?: District;
   cleared = false;
   get area() {
@@ -298,6 +305,7 @@ export class Patrol {
       !this.active ||
       !this.bots.includes(b) ||
       !b.hp ||
+      this.circuit === "weapons" ||
       b.disabled ||
       this.time < this.warmup ||
       this.outside
@@ -449,6 +457,7 @@ export class Patrol {
     g: Game,
     dodge = false,
   ) {
+    if (this.circuit === "drive") return;
     if (b.pos.distanceTo(target) < 0.25) return;
     if (!dodge && this.time >= b.replan) this.route(b, target, g);
     while (b.nodes.length && b.nodes[0].distanceTo(b.pos) < 0.12)
@@ -478,6 +487,8 @@ export class Patrol {
     }
   }
   canSee(b: Sentinel, target: V, form: number) {
+    if (this.district && form === 0 && sheltered(target.x, target.y, target.z))
+      return false;
     const d = target.clone().sub(b.sensor);
     d.y = 0;
     return (
@@ -570,7 +581,7 @@ export class Patrol {
         g,
         true,
       );
-    if (b.disabled) return;
+    if (b.disabled || this.circuit === "weapons") return;
     if (
       !b.fireAt &&
       now + eps >= b.cooldown &&
@@ -624,14 +635,19 @@ export class Patrol {
       return;
     }
     this.outside = 0;
-    if (this.time < this.warmup - eps) return;
+    if (this.time < this.warmup - eps) {
+      this.district?.grid.tick(g, dt);
+      return;
+    }
     const oldHealth = this.hp;
     this.district?.tick(g, dt);
+    this.district?.grid.tick(g, dt);
     for (const b of this.living) {
       if (b.disabled && this.time + eps >= b.disabled) b.disabled = 0;
       if (b.stagger > this.time + eps) continue;
       b.stagger = 0;
-      const escape = this.district?.dodge(b, dt);
+      const escape =
+        this.circuit === "drive" ? undefined : this.district?.dodge(b, dt);
       if (escape) {
         b.fireAt = 0;
         b.replan = 0;

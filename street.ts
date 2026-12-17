@@ -12,6 +12,7 @@ import {
   cyan,
   orange,
 } from "./world.ts";
+import { roofs } from "./grid.ts";
 import { buildings, District, entry } from "./district.ts";
 import type { Game } from "./game.ts";
 const blue = 0x299aff,
@@ -39,7 +40,12 @@ ground.geometry = new T.PlaneGeometry(60, 48);
 ground.position.set(54, 0, -25);
 port.add(ground);
 for (const [i, [x, y, z, w, h, d]] of buildings.entries()) {
-  box(port, i < 4 ? 0x364959 : steel, x, y + h / 2, z, w, h, d);
+  const solid = box(port, i < 4 ? 0x364959 : steel, x, y + h / 2, z, w, h, d);
+  if (roofs.includes(buildings[i])) {
+    solid.material.transparent = true;
+    solid.material.opacity = 0.23;
+    solid.material.depthWrite = false;
+  }
   if (i < 4) box(port, blue, x, y + h - 0.5, z, w + 0.1, 0.14, d + 0.1, true);
   if (i >= 8 && i <= 10) {
     for (const y of [1.25, 2.5, 3.75])

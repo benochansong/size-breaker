@@ -76,21 +76,26 @@ export async function runDistrict({ p, walk, run, press, read, punch, click }) {
   await punch();
   console.log("truck", await state());
   assert.equal((await state()).first, "A1");
-  await walk("w", 87);
-  await walk("d", 72);
-  await run(1115);
-  await punch();
-  await run(56);
-  await snap("fall");
-  console.log("fall", await state());
-  assert.equal((await state()).phase, "fall");
-  await press("Escape");
-  const paused = await state();
-  if (fps === 30) await p.locator("#ko").click({ force: true });
-  await run(50);
-  assert.deepEqual(await state(), paused);
-  await click();
-  await run(135);
+  if (process.env.GRID) {
+    const { infiltrate } = await import("./under.mjs");
+    await infiltrate({ p, walk, run, press, turn, click, punch, read });
+  } else {
+    await walk("w", 87);
+    await walk("d", 72);
+    await run(1115);
+    await punch();
+    await run(56);
+    await snap("fall");
+    console.log("fall", await state());
+    assert.equal((await state()).phase, "fall");
+    await press("Escape");
+    const paused = await state();
+    if (fps === 30) await p.locator("#ko").click({ force: true });
+    await run(50);
+    assert.deepEqual(await state(), paused);
+    await click();
+    await run(135);
+  }
   console.log("down", await state());
   assert.equal((await state()).count, 1);
   assert.deepEqual(

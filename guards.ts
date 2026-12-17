@@ -264,7 +264,15 @@ export function drawPatrol(g: Game, r: Range) {
               : b.state === "ALERT"
                 ? "! " + Math.round(100 * b.meter) + "%"
                 : "⌖";
-    u.status.textContent = icon + "  |  " + b.hp;
+    u.status.textContent =
+      (p.circuit === "drive"
+        ? "⚙ ×  "
+        : p.circuit === "weapons"
+          ? "⊕ ×  "
+          : "") +
+      icon +
+      "  |  " +
+      b.hp;
     u.status.style.borderColor = "#" + u.eye.material.color.getHexString();
   });
 }

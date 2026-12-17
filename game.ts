@@ -155,7 +155,9 @@ export class Game {
       }
       if (!this.fits(this.x, this.y, this.z, forms[i])) {
         c.queued = false;
-        return this.note("space");
+        return this.note(
+          this.patrol.district?.grid.inside(this) ? "gridSpace" : "space",
+        );
       }
       c.airShift = air;
       this.target = i;
@@ -272,9 +274,10 @@ export class Game {
       oldZ = this.z;
     for (let i = 0; i < steps; i++) {
       const x = this.x - Math.sin(angle) * v,
-        z = this.z - Math.cos(angle) * v;
+        wind = this.patrol.district?.grid.wind(this) ?? 0,
+        z = this.z - (len ? Math.cos(angle) * v : 0) + (wind * dt) / steps;
       if (len && this.fits(x, this.y, this.z)) this.x = x;
-      if (len && this.fits(this.x, this.y, z)) this.z = z;
+      if ((len || wind) && this.fits(this.x, this.y, z)) this.z = z;
       const y = this.y + (this.vy * dt) / steps - 11 * (dt / steps) ** 2;
       this.vy -= (22 * dt) / steps;
       if (y <= 0) {

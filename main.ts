@@ -1,3 +1,5 @@
+import { drawDuct } from "./duct.ts";
+import { phase, strong } from "./grid.ts";
 import { drawDistrict } from "./street.ts";
 import { nearPort } from "./district.ts";
 import { tuning } from "./combo.ts";
@@ -30,6 +32,36 @@ let g = new Game(),
   sound = localStorage.audio !== "off",
   shake = localStorage.shake !== "off";
 const strings: Record<string, string[]> = {
+  gridSpace: [
+    "Transform in the open beyond the hatch",
+    "출구의 넓은 바닥에서 변신하세요",
+  ],
+  alarmPad: ["Alarm · Press movement again", "경보 · 이동 키를 다시 누르세요"],
+  laser: ["× STOP", "× 정지"],
+  go: ["→ GO", "→ 통과"],
+  warning: ["! Restarting", "! 재가동 예고"],
+  fanHigh: ["≋ Strong wind · Shelter right", "≋ 강풍 · 오른쪽 홈으로"],
+  fanLow: ["→ Light wind · Run", "→ 약풍 · 전진"],
+  weapons: ["⊕ Weapons", "⊕ 사격 차단"],
+  drive: ["⚙ Drive", "⚙ 구동 차단"],
+  hatch: ["E · Open hatch", "E · 정비구 열기"],
+  westCam: ["E · Warehouse camera", "E · 창고 관측"],
+  eastCam: ["E · Junction camera", "E · 교차로 관측"],
+  leaveCam: ["E · Back to relay", "E · 관측 종료"],
+  relay: ["← Relay · Orange cable", "← 주황선 따라 제어기로"],
+  pickOne: ["Hold E · Choose one", "E 유지 · 하나만 선택"],
+  alive: ["remaining", "대 생존"],
+  camHint: [
+    "North · circuits / East · cameras / West · hatch",
+    "북쪽 회로 / 동쪽 관측 / 서쪽 출구",
+  ],
+  gridExit: ["← West hatch · E", "← 서쪽 정비구 · E"],
+  gridTitle: ["UNDER THE GRID", "제어기 잠입"],
+  skipGrid: ["Bypassed", "우회"],
+  noCut: ["No override", "회로 미차단"],
+  alarms: ["Alarms", "경보"],
+  silent: ["Silent bonus", "무경보 보너스"],
+  restoreGrid: ["! Restoring", "! 복구 임박"],
   district: ["BREAKWATER DISTRICT", "방파제 거리"],
   enter: ["E   Enter Breakwater District", "E   방파제 거리 진입"],
   portWin: ["DISTRICT CLEAR", "방파제 거리 완료"],
@@ -296,6 +328,11 @@ const parts = Array.from({ length: 54 }, (_, i) => ({
   life: 0,
 }));
 function fx(e: string) {
+  if (e === "laserCue") tone(1060, 0.13, 0.09);
+  if (e === "trip") {
+    clear();
+    tone(210, 0.36, 0.13, "square");
+  }
   if (e === "tires") tone(265, 0.42, 0.09, "sawtooth");
   if (e === "creak") tone(170, 1.1, 0.12, "triangle");
   if (e === "scrape") tone(410, 0.76, 0.08, "square");
@@ -380,6 +417,7 @@ function fx(e: string) {
 const keys = new Set<string>();
 function clear() {
   g.patrol.combo.cancelInput();
+  g.patrol.grid?.cancel();
   keys.clear();
   range.cancel();
 }
@@ -405,6 +443,8 @@ function show() {
   $("play").textContent = t(title ? "play" : end ? "again" : "resume");
   $("back").hidden = !g.patrol.complete && !(p.district && mode === "pause");
   $("back").textContent = t("back");
+  $("retryGrid").hidden = !(p.grid && mode === "pause");
+  $("retryGrid").textContent = t("retry");
   if (g.patrol.complete) $("play").textContent = t("retry");
   $("result").innerHTML = g.patrol.complete
     ? p.district
@@ -422,6 +462,17 @@ function show() {
             t("stat") +
             " " +
             c.score,
+          t(p.grid!.choice ?? (p.grid!.progress ? "noCut" : "skipGrid")) +
+            (p.grid!.progress
+              ? " · " +
+                t("alarms") +
+                " " +
+                p.grid!.alarms +
+                " · " +
+                t("silent") +
+                " " +
+                (p.grid!.bonus ? "✓" : "×")
+              : ""),
         ].join("<br>")
       : t(p.practice ? "practice" : "patrol") +
         "  ·  " +
@@ -519,6 +570,10 @@ function reset() {
   if (audio) hum.gain.value = 0;
 }
 let returnDock = false;
+$("retryGrid").onclick = () => {
+  g.patrol.finish("left");
+  $("play").click();
+};
 $("back").onclick = () => {
   returnDock = true;
   $("play").click();
@@ -577,6 +632,12 @@ window.onkeydown = (e) => {
   }
   if (e.code === "Escape") return pause();
   if (e.code === "KeyR") return reset();
+  const grid = g.patrol.grid;
+  if (e.code === "KeyE" && grid?.use(g)) {
+    keys.clear();
+    return;
+  }
+  if (grid?.watch) return;
   keys.add(e.code);
   if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
     const key = (k: string) => +keys.has("Key" + k);
@@ -635,9 +696,13 @@ window.onkeydown = (e) => {
     range.cancel();
   }
 };
-window.onkeyup = (e) => keys.delete(e.code);
+window.onkeyup = (e) => {
+  keys.delete(e.code);
+  if (e.code === "KeyE" && g.patrol.grid?.holding) g.patrol.grid.cancel();
+};
 document.onmousemove = (e) => {
   if (mode === "run") {
+    if (g.patrol.grid?.watch) return;
     g.yaw -= e.movementX * 0.0024;
     g.pitch = clamp(g.pitch + e.movementY * 0.0024, -1.2, 1.21);
   }
@@ -645,6 +710,7 @@ document.onmousemove = (e) => {
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onmousedown = (e) => {
   if (mode !== "run") return;
+  if (g.patrol.grid?.watch) return;
   if (!e.button) range.down(g);
   if (e.button === 2 && g.form === 1 && !g.shift && !g.patrol.combo.dashLeft)
     range.aiming = true;
@@ -730,7 +796,13 @@ function frame(now: number) {
         }
     }
     if (roll) {
-      const v = g.stage === 3 ? 0 : g.chain.speed;
+      const v = g.patrol.grid?.wind(g)
+        ? strong(g.patrol.time)
+          ? 7
+          : 2
+        : g.stage === 3
+          ? 0
+          : g.chain.speed;
       wheel.frequency.value = 46 + v * 10;
       roll.gain.value = Math.min(0.11, v * 0.017);
     }
@@ -753,6 +825,7 @@ function frame(now: number) {
   picked = training(g, range, mode === "run" ? delta : 0);
   drawPatrol(g, range);
   drawDistrict(g);
+  drawDuct(g, ko);
   if (mode !== "run") challenge(g, range, false);
   if (mode === "run") {
     const selected = range.selected(g, cam.position, sight());
@@ -938,6 +1011,57 @@ function frame(now: number) {
       }
       if (!battle.outside) combatHud();
       if (range.barrel && !air) $("challenge").textContent = t("disabled");
+      const grid = battle.grid;
+      if (grid) {
+        const left = grid.until - battle.time,
+          k = grid.focus(g);
+        if (grid.inside(g)) {
+          $("combo").hidden = true;
+          $("clock").textContent = t("gridTitle");
+          $("challenge").textContent = grid.watch
+            ? t(grid.watch)
+            : t("alarms") + " " + grid.alarms;
+          $("training").textContent =
+            g.z < -18
+              ? t(grid.choice || g.x < 50.5 ? "gridExit" : "camHint")
+              : g.x < 51.7
+                ? t(strong(battle.time) ? "fanHigh" : "fanLow")
+                : g.x < 55.5
+                  ? [0, 1]
+                      .map((i) => i + 1 + " " + t(phase(battle.time, i)))
+                      .join("   ")
+                  : t("relay");
+          $("keys").textContent = grid.watch
+            ? t("leaveCam")
+            : t("gridTitle") + "  /  MICRO";
+          if (g.ttl <= 0)
+            $("toast").textContent = grid.watch
+              ? t("leaveCam")
+              : k === "weapons" || k === "drive"
+                ? t(k) +
+                  " 15s · " +
+                  battle.living.length +
+                  " " +
+                  t("alive") +
+                  " · " +
+                  t("pickOne") +
+                  " " +
+                  Math.floor((grid.held / 0.6) * 100) +
+                  "%"
+                : k
+                  ? t(k)
+                  : !battle.living.length
+                    ? t("extract")
+                    : "";
+        }
+        if (battle.circuit)
+          $("objective").textContent =
+            t(battle.circuit) +
+            " " +
+            left.toFixed(1) +
+            "s " +
+            (left <= 3 ? t("restoreGrid") : "");
+      }
     } else if (inside(g) && g.x < 29)
       $("training").textContent = t("patrol") + "  •  E";
     const sizes = ["MICRO", "HUMAN", "TITAN"]

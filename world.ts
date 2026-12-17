@@ -548,6 +548,7 @@ export const ray = new T.Ray(),
   out = new V();
 export function camera(g: Game, aim = 0) {
   const { h, d } = g.body;
+  const close = g.patrol.grid?.camera ?? 0;
   const origin = new V(g.x, g.y + h * 0.77, g.z);
   // Keep the impact footprint visible as the suit grows.
   const blend = g.patrol.active ? clamp((h - 1.8) / 9, 0, 1) : 0;
@@ -559,7 +560,7 @@ export function camera(g: Game, aim = 0) {
   );
   const offset = forward
     .clone()
-    .multiplyScalar(-d * (1 - 0.56 * aim))
+    .multiplyScalar(-d * (1 - 0.56 * aim - 0.54 * close))
     .add(
       new V(
         Math.cos(g.yaw) * 0.59 * aim,
@@ -582,7 +583,7 @@ export function camera(g: Game, aim = 0) {
   cam.position.copy(ray.at(dist, out));
   cam.lookAt(cam.position.clone().add(forward));
   cam.rotateX(-blend * 0.31);
-  cam.fov = 62 - aim * 12;
+  cam.fov = 62 - aim * 12 + close * 9;
   cam.updateProjectionMatrix();
   hero.visible = dist > h * 0.52;
 }
@@ -623,6 +624,7 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
       (f) => f.phase === "warn" || f.phase === "fall",
     );
   const fade =
+    (district?.grid.camera ?? 0) > 0.25 ||
     (g.patrol.active &&
       g.body.h > 6 &&
       (watchingCollapse ||
