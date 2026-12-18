@@ -81,7 +81,7 @@ class Part {
     return !this.hp ? "gone" : this.hp < this.max ? "bent" : "intact";
   }
 }
-class Truck {
+export class Truck {
   box: Box;
   v = new V();
   hits = new Set<Box>();
@@ -100,7 +100,7 @@ class Truck {
   }
 }
 // Minkowski difference between a translating truck and a static hull.
-function sweep(a: Box, v: V, blocks: Box[], limit: number) {
+export function sweep(a: Box, v: V, blocks: Box[], limit: number) {
   const start = pos(a),
     ray = new Ray(start, v.clone().normalize()),
     out = new V(),

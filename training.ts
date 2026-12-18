@@ -164,7 +164,7 @@ export function training(g: Game, r: Range, delta: number) {
         length = 0;
       }
       length += v.length() * dt;
-      const hit = step(p, v, config.radius, blocks);
+      const hit = step(p, v, config.radius, blocks, g.mission, g.time + i * dt);
       if (hit) {
         prediction = hit;
         const marker = hit.id >= 0 ? ring : cross;

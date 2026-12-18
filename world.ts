@@ -31,7 +31,7 @@ export function group(p: T.Object3D, x = 0, y = 0, z = 0) {
   p.add(a);
   return a;
 }
-const cube = new T.BoxGeometry();
+export const cube = new T.BoxGeometry();
 export function mesh(
   p: T.Object3D,
   geo: T.BufferGeometry,
@@ -98,7 +98,7 @@ export function label(
   return m;
 }
 scene.fog = new T.FogExp2(0xffb184, 0.012);
-const sky = new T.Mesh(
+export const sky = new T.Mesh(
   new T.SphereGeometry(180, 40, 24),
   new T.ShaderMaterial({
     side: T.BackSide,
@@ -588,8 +588,8 @@ export function camera(g: Game, aim = 0) {
   hero.visible = dist > h * 0.52;
 }
 export function renderWorld(g: Game, menu: boolean, aim = 0) {
-  const dx = g.patrol.district ? 54 : 0,
-    dz = g.patrol.district ? -25 : 0;
+  const dx = g.mission ? 400 : g.patrol.district ? 54 : 0,
+    dz = g.mission ? g.z : g.patrol.district ? -25 : 0;
   sun.position.set(30 + dx, 39, -22 + dz);
   sun.target.position.set(dx, 0, dz);
   sun.target.updateMatrixWorld();
@@ -624,6 +624,9 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
       (f) => f.phase === "warn" || f.phase === "fall",
     );
   const fade =
+    (!!g.mission &&
+      (aim > 0.05 ||
+        (g.mission.iron && (!g.mission.unlocked || g.form === 2)))) ||
     (district?.grid.camera ?? 0) > 0.25 ||
     (g.patrol.active &&
       g.body.h > 6 &&

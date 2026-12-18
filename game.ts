@@ -51,7 +51,9 @@ export const solids = [
 export const clamp = (n: number, l: number, h: number) =>
   Math.max(l, Math.min(n, h));
 import { Cores, stats, bench } from "./cores.ts";
+import type { Mission } from "./mission.ts";
 export class Game {
+  mission?: Mission;
   cores: Cores;
   buffs: ReturnType<typeof stats>;
   constructor(cores = new Cores()) {
@@ -97,6 +99,7 @@ export class Game {
   crate = crateAt(2);
   broken = false;
   get blocks() {
+    if (this.mission) return this.mission.blocks(this);
     if (this.patrol.district) return this.patrol.blocks;
     const blocks = [
       ...solids,
@@ -131,6 +134,7 @@ export class Game {
     );
   }
   action(key: string) {
+    if (this.mission?.collecting || this.mission?.failed) return;
     const c = this.patrol.combo,
       now = this.patrol.time;
     const active = c.enabled(this);
@@ -199,6 +203,7 @@ export class Game {
   }
   strike() {
     this.patrol.punch(this, forms[this.form].a);
+    if (this.mission) return this.mission.strike(this);
     if (this.form === 2 && this.chain.punch(this, forms[2].a)) return;
     if (this.stage >= 2) return;
     const dx = clamp(this.x, -6, 6) - this.x,
@@ -229,6 +234,10 @@ export class Game {
     if (this.stage === 3) return;
     this.time += dt;
     this.chain.tick(dt, this);
+    if (this.mission?.collecting) {
+      this.moving = false;
+      return;
+    }
     this.ttl -= dt;
     if (this.freeze > 0) {
       this.freeze = Math.max(0, this.freeze - dt);
@@ -288,14 +297,19 @@ export class Game {
     const oldX = this.x,
       oldZ = this.z;
     for (let i = 0; i < steps; i++) {
-      const x = this.x - Math.sin(angle) * v,
+      const side = this.mission?.wind(this) ?? 0,
+        x = this.x - (len ? Math.sin(angle) * v : 0) + (side * dt) / steps,
         wind = this.patrol.district?.grid.wind(this) ?? 0,
         z = this.z - (len ? Math.cos(angle) * v : 0) + (wind * dt) / steps;
-      if (len && this.fits(x, this.y, this.z)) this.x = x;
+      if ((len || side) && this.fits(x, this.y, this.z)) this.x = x;
       if ((len || wind) && this.fits(this.x, this.y, z)) this.z = z;
       const y = this.y + (this.vy * dt) / steps - 11 * (dt / steps) ** 2;
       this.vy -= (22 * dt) / steps;
-      if (y <= 0) {
+      if (
+        y <= 0 &&
+        (!this.mission ||
+          (this.y >= 0 && this.mission.supported(this.x, this.z)))
+      ) {
         this.y = 0;
         this.vy = 0;
       } else if (this.fits(this.x, y, this.z)) this.y = y;
@@ -324,6 +338,7 @@ export class Game {
     }
     if (this.z < -1.02) this.passed = true;
     if (
+      !this.mission &&
       !this.patrol.active &&
       this.stage === 2 &&
       Math.hypot(this.x, this.z - 21) <= 3 &&

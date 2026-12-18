@@ -85,6 +85,7 @@ export class Sentinel {
   drive = 0;
   danger = 0;
   facing = -Math.PI / 2;
+  safe = new V();
   seen = new V();
   seenTime = -1;
   seenForm = -1;
@@ -155,6 +156,23 @@ import { sheltered } from "./grid.ts";
 import { Burst } from "./burst.ts";
 export class Patrol {
   burst = new Burst();
+  roof?: Game;
+  rooftop(g: Game) {
+    this.start(g);
+    this.roof = g;
+    this.bots.forEach((b, i) => {
+      b.path = [
+        [i ? 405 : 395, -32],
+        [i ? 409 : 391, -40],
+        [400, -36],
+      ].map(([x, z]) => flat(x, z));
+      b.pos.copy(b.path[0]);
+      b.safe.copy(b.pos);
+      b.hull[0] = b.pos.x;
+      b.hull[2] = b.pos.z;
+      b.yaw = b.facing = 0;
+    });
+  }
   get grid() {
     return this.district?.grid;
   }
@@ -164,12 +182,14 @@ export class Patrol {
   district?: District;
   cleared = false;
   get area() {
+    if (this.roof) return [382, 418, -50, -20];
     return this.district ? sector : [22, 54, 1, 28];
   }
   get warmup() {
     return this.district ? 3 : 2;
   }
   contains(v: { x: number; z: number }) {
+    if (this.roof) return v.x >= 382 && v.x <= 418 && v.z >= -50 && v.z <= -20;
     return this.district ? atPort(v) : inside(v);
   }
   enter(g: Game) {
@@ -225,6 +245,7 @@ export class Patrol {
     ];
   }
   get cover() {
+    if (this.roof) return [...this.roof.mission!.fixed, this.roof.crate];
     return this.district?.cover ?? [...obstacles, this.crate];
   }
   near(g: Game, look: V) {
@@ -620,6 +641,16 @@ export class Patrol {
   }
   tick(g: Game, dt: number) {
     if (!this.active) return;
+    if (this.roof)
+      for (const b of this.living) {
+        if (!this.contains(b.pos)) {
+          b.pos.copy(b.safe);
+          b.hull[0] = b.pos.x;
+          b.hull[2] = b.pos.z;
+          b.nodes = [];
+          b.replan = 0;
+        } else b.safe.copy(b.pos);
+      }
     this.time += dt;
     this.burst.update(g);
     this.shake = Math.max(0, this.shake - dt);
@@ -683,7 +714,7 @@ export class Patrol {
     });
     this.combo.settle(this.time, this.hp < oldHealth);
     const idx = +this.practice;
-    if (!this.district)
+    if (!this.district && !this.roof)
       this.records[idx] = Math.max(this.records[idx], this.combo.score);
     if (!this.hp) this.finish("loss");
     else if (
@@ -697,7 +728,7 @@ export class Patrol {
     this.burst.casting = false;
     this.mode = mode;
     if (mode === "win" && this.district) this.cleared = true;
-    else if (mode === "win" && !this.practice) this.won = true;
+    else if (mode === "win" && !this.practice && !this.roof) this.won = true;
     this.combo.cleanup();
     this.shots = [];
     this.shake = 0;

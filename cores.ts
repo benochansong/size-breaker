@@ -1,5 +1,12 @@
 import type { Game } from "./game.ts";
 import type { Range } from "./range.ts";
+export const stages = [
+  "gate_07",
+  "prism_lab",
+  "ironworks",
+  "skyline_link",
+] as const;
+export type StageId = (typeof stages)[number];
 export const storageKey = "size-breaker.cores";
 export const goals = [
   "gate_escape",
@@ -34,6 +41,17 @@ export function issue(ids: Set<string>, total: number) {
   return cost(ids) > total ? "shortage" : "";
 }
 export class Cores {
+  completed = new Set<StageId>();
+  get repaired() {
+    return stages.slice(1).filter((id) => this.completed.has(id)).length;
+  }
+  open(id: StageId) {
+    const n = stages.indexOf(id);
+    return n === 0 || this.completed.has(stages[n - 1]);
+  }
+  get next() {
+    return stages.find((id) => this.open(id) && !this.completed.has(id));
+  }
   earned = new Set<string>();
   bought = new Set<string>();
   session = false;
@@ -57,6 +75,15 @@ export class Cores {
         !data.earned.every((id: unknown) => typeof id === "string")
       )
         throw Error();
+      if (
+        data.completed !== undefined &&
+        (!Array.isArray(data.completed) ||
+          data.completed.some((x: unknown) => typeof x !== "string"))
+      )
+        throw Error();
+      this.completed = new Set(
+        stages.filter((id) => data.completed?.includes(id)),
+      );
       this.earned = new Set(goals.filter((id) => data.earned.includes(id)));
       if (
         !Array.isArray(data.bought) ||
@@ -65,6 +92,10 @@ export class Cores {
         throw Error();
       const ids = new Set<string>(data.bought);
       if (!issue(ids, this.earned.size)) this.bought = ids;
+      if (this.earned.has("gate_escape") && !this.completed.has("gate_07")) {
+        this.completed.add("gate_07");
+        this.save();
+      }
     } catch {
       this.session = true;
     }
@@ -76,6 +107,7 @@ export class Cores {
         storageKey,
         JSON.stringify({
           version: 1,
+          completed: [...this.completed],
           earned: [...this.earned],
           bought: [...this.bought],
         }),
@@ -91,6 +123,13 @@ export class Cores {
     return true;
   }
   record(g: Game, r: Range) {
+    const id = g.mission?.id ?? "gate_07";
+    const first = g.stage === 3 && this.open(id) && !this.completed.has(id);
+    if (first) this.completed.add(id);
+    if (g.mission) {
+      if (first) this.save();
+      return [];
+    }
     const p = g.patrol;
     const done: Record<string, boolean> = {
       gate_escape: g.stage === 3,
@@ -105,7 +144,7 @@ export class Cores {
       silent_override: !!p.grid?.bonus,
     };
     const added = goals.filter((id) => done[id] && !this.earned.has(id));
-    if (added.length) {
+    if (first || added.length) {
       for (const id of added) this.earned.add(id);
       this.save();
     }

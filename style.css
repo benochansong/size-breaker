@@ -468,3 +468,63 @@ main.short {
 main.short h1 {
   margin: 2vh 0;
 }
+#campaignPanel:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(110deg, #061523fa, #102d3bee);
+  backdrop-filter: blur(9px);
+}
+#campaignPanel > div {
+  width: 86vw;
+}
+#campaignPanel h2 {
+  font-size: 7vh;
+  margin: 3vh 0;
+}
+.route {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1vw;
+  margin-bottom: 4vh;
+}
+.route button {
+  border-top: 4px solid #ff823d;
+  background: linear-gradient(145deg, #215161, #112639);
+  opacity: 1;
+  padding: 2vw 1.4vw;
+  text-align: left;
+}
+.route button:hover:enabled {
+  transform: translateY(-5px);
+  background: #20485e;
+}
+.route button:disabled {
+  border-color: #7396aa;
+  opacity: 0.65;
+  cursor: default;
+}
+.route small {
+  font-size: 5vh;
+}
+.route b {
+  display: block;
+  margin-top: 4vh;
+  font-size: 1.7vw;
+}
+.route p {
+  height: 6vh;
+  font-weight: 400;
+}
+.route strong,
+#continue,
+#nextStage {
+  color: #72ffe0;
+  opacity: 1;
+}
+#closeMap {
+  border: 1px solid #75beb9;
+  margin-top: 2vh;
+}

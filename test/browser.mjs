@@ -21,6 +21,9 @@ try {
       return stop.apply(this, args);
     };
     let next, now;
+    // Pointer-lock resume and synthetic rAF must share one clock even on slow GPUs.
+    const wallClock = performance.now.bind(performance);
+    performance.now = () => now ?? wallClock();
     window.requestAnimationFrame = (cb) => {
       next = cb;
       return 1;
@@ -65,6 +68,11 @@ try {
   };
   const read = () => p.locator("body").innerText();
   await run(1);
+  if (process.env.CITY) {
+    await p.locator("#campaign").click({ force: true });
+    assert.equal(await p.locator(".route button:enabled").count(), 1);
+    await press("Escape");
+  }
   await click();
   await press("3", 40);
   await walk("w", 140);
@@ -339,14 +347,19 @@ try {
     assert.match(await read(), /경비 구역 · 성공/);
   assert.match(await read(), /탈출 성공/);
   console.log(await read());
-  await click();
-  assert.match(await read(), /정비구/);
-  if (process.env.CHAIN && process.env.RANGE)
-    assert.equal(await p.evaluate(() => g.chain.won), false);
-  assert.equal(await p.evaluate(() => window.persistentSounds.size), 2);
-  if (process.env.LAB && process.env.GRID && process.env.RANGE === "60") {
-    const { runLab } = await import("./lab.mjs");
-    await runLab({ p, press, run, walk, click, read });
+  if (process.env.CITY) {
+    const { runCity } = await import("./city.mjs");
+    await runCity({ p, press, run, walk, punch, click, read });
+  } else {
+    await click();
+    assert.match(await read(), /정비구/);
+    if (process.env.CHAIN && process.env.RANGE)
+      assert.equal(await p.evaluate(() => g.chain.won), false);
+    assert.equal(await p.evaluate(() => window.persistentSounds.size), 2);
+    if (process.env.LAB && process.env.GRID && process.env.RANGE === "60") {
+      const { runLab } = await import("./lab.mjs");
+      await runLab({ p, press, run, walk, click, read });
+    }
   }
   assert.deepEqual(errors, []);
 } finally {

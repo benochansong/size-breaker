@@ -123,6 +123,7 @@ const trail = [1, 2, 3].map(() =>
   mesh(scene, new T.TorusGeometry(1.19, 0.018, 8, 36), cyan, 0, 0, 0, true),
 );
 export function challenge(g: Game, r: Range, selected: boolean) {
+  crate.visible = !g.mission;
   crate.scale.setScalar(g.crate[3]);
   eastCrate.scale.setScalar(g.patrol.crate[3]);
   const owner = r.arenaSelected ? g.patrol : g;
@@ -132,7 +133,7 @@ export function challenge(g: Game, r: Range, selected: boolean) {
       d = sizes[level];
     line.visible = selected && !!d && !(i === 2 && stone);
     if (!line.visible) continue;
-    line.position.set(owner.crate[0], d / 2, 18);
+    line.position.set(owner.crate[0], owner.crate[1] + d / 2, owner.crate[2]);
     line.scale.setScalar(d + 0.018);
     line.material.color.setHex(
       i === 1 ? yellow : r.canResize(g, level) && r.cells ? cyan : orange,

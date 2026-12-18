@@ -127,12 +127,45 @@ export function sweep(
   }
   return n.lengthSq() ? { p: ray.at(best, new V()), n, id, object } : null;
 }
+import { X, plateZ, movingPlate, offsetAt, type Mission } from "./mission.ts";
 const next = new V();
-export function step(p: V, v: V, r: number, blocks: number[][]) {
+export function step(
+  p: V,
+  v: V,
+  r: number,
+  blocks: number[][],
+  m?: Mission,
+  time = 0,
+) {
   next.copy(p).addScaledVector(v, dt);
   next.y -= (config.gravity * dt * dt) / 2;
   v.y -= config.gravity * dt;
-  const hit = sweep(p, next, r, blocks);
+  let hit: Contact | null;
+  // Transform the segment into the moving plate frame, then compare impact fractions.
+  if (m?.iron && !m.unlocked) {
+    hit = sweep(
+      p,
+      next,
+      r,
+      blocks.filter((b) => !m.plate.includes(b)),
+    );
+    if (Math.abs(p.z - plateZ) < r + 0.4) {
+      const dx = offsetAt(time + dt) - offsetAt(time),
+        relative = next.clone();
+      relative.x -= dx;
+      const boxes = movingPlate(time),
+        plate = sweep(p, relative, r, boxes);
+      if (plate) {
+        const f =
+          plate.p.distanceTo(p) / Math.max(1e-9, relative.distanceTo(p));
+        if (!hit || f * next.distanceTo(p) < hit.p.distanceTo(p)) {
+          plate.p.lerpVectors(p, next, f);
+          plate.object = m.plate[boxes.indexOf(plate.object as number[])];
+          hit = plate;
+        }
+      }
+    }
+  } else hit = sweep(p, next, r, blocks);
   p.copy(hit ? hit.p : next);
   return hit;
 }
@@ -263,26 +296,39 @@ export class Range {
     return this.arenaSelected || hit?.object === g.crate;
   }
   canResize(g: Game, level: number) {
-    if (level < 0 || level > 2) return false;
+    if (level < 0 || level > 2 || g.mission?.collected || g.mission?.iron)
+      return false;
     const crate = this.arenaSelected ? g.patrol.crate : g.crate;
-    const next = this.arenaSelected ? arenaCrate(level) : crateAt(level),
+    const next = this.arenaSelected
+        ? arenaCrate(level)
+        : (g.mission?.crate(level) ?? crateAt(level)),
       [x, , z, w, h] = next;
     const horizontal = Math.hypot(
       Math.max(0, Math.abs(g.x - x) - w / 2),
       Math.max(0, Math.abs(g.z - z) - w / 2),
     );
     const onTop =
-      Math.abs(g.y - crate[4]) < epsilon &&
+      Math.abs(g.y - crate[1] - crate[4]) < epsilon &&
       Math.max(Math.abs(g.x - x), Math.abs(g.z - z)) <= crate[3] / 2 + g.body.r;
     return (
       !onTop &&
-      !(horizontal < g.body.r - epsilon && g.y < h - epsilon) &&
+      !(
+        horizontal < g.body.r - epsilon &&
+        g.y < h + next[1] - epsilon &&
+        g.y + g.body.h > next[1]
+      ) &&
       !obstacles(g).some((b) => b !== crate && overlaps(next, b)) &&
       !this.stones.some((s) => gap(s.p, next) < s.r - epsilon)
     );
   }
   glove(g: Game, key: string, selected: boolean) {
-    if (g.shift || g.stage === 3 || g.form !== 1 || g.patrol.combo.dashLeft)
+    if (
+      g.mission?.collecting ||
+      g.shift ||
+      g.stage === 3 ||
+      g.form !== 1 ||
+      g.patrol.combo.dashLeft
+    )
       return;
     const s = key === "KeyF" ? this.current(g) : undefined;
     if (key === "KeyQ" && this.barrel && !this.held && this.aiming) {
@@ -310,7 +356,8 @@ export class Range {
       if (this.arenaSelected) g.patrol.resize(level);
       else {
         g.level = level;
-        g.crate = crateAt(level);
+        g.crate = g.mission?.crate(level) ?? crateAt(level);
+        if (g.patrol.roof) for (const b of g.patrol.bots) b.replan = 0;
       }
       g.events.push("shift");
     }
@@ -512,10 +559,23 @@ export class Range {
       }
       const before = s.p.clone();
       const bigContact = s.r === large;
-      const hit = step(s.p, s.v, s.r, obstacles(g));
+      const hit = step(s.p, s.v, s.r, obstacles(g), g.mission, g.time - dt);
       if (s.thrown !== null && s.r === config.radius && !s.through) {
-        if (crossed(before, s.p, s.r)) s.entered = true;
+        if (g.mission?.iron && !g.mission.unlocked) {
+          if (before.z >= plateZ && s.p.z < plateZ) {
+            const f = (before.z - plateZ) / (before.z - s.p.z),
+              at = before.clone().lerp(s.p, f);
+            s.entered =
+              Math.abs(at.x - X - offsetAt(g.time - dt + dt * f)) <=
+                0.9 - s.r && Math.abs(at.y - 2.8) <= 1 - s.r;
+          }
+          if (s.entered && s.p.z < plateZ - 0.09 - s.r && !hit) {
+            s.through = true;
+            g.events.push("through");
+          }
+        } else if (crossed(before, s.p, s.r)) s.entered = true;
         if (
+          !g.mission &&
           s.entered &&
           s.p.z <= hoop.z - 0.13 - s.r &&
           Math.hypot(s.p.x - hoop.x, s.p.y - hoop.y) < 0.9 - s.r + epsilon
@@ -578,7 +638,9 @@ export class Range {
             s.r = config.radius;
             g.events.push("impact");
           }
-          if (hit.object === armor && !g.broken) {
+          if (g.mission)
+            g.mission.impact(g, b, big, s.through, this.lastImpact.speed);
+          else if (hit.object === armor && !g.broken) {
             if (big && s.through) {
               g.broken = true;
               this.breakAge = 0;
@@ -606,9 +668,11 @@ export class Range {
       }
       if (
         s.p.x < -42 ||
-        (g.patrol.district
-          ? !g.patrol.contains(s.p)
-          : s.p.x > 54 || Math.abs(s.p.z) > 28) ||
+        (g.mission
+          ? Math.abs(s.p.x - X) > 17 || s.p.z < -47 || s.p.z > 19
+          : g.patrol.district
+            ? !g.patrol.contains(s.p)
+            : s.p.x > 54 || Math.abs(s.p.z) > 28) ||
         s.p.y < 0 ||
         s.age > 9
       )

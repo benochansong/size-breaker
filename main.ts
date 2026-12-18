@@ -21,7 +21,10 @@ import {
   steel,
   orange,
 } from "./world.ts";
-import { Cores, available } from "./cores.ts";
+import { campaignText, chooser, status } from "./campaign.ts";
+import { drawCity } from "./city.ts";
+import { Mission } from "./mission.ts";
+import { Cores, available, stages, type StageId } from "./cores.ts";
 import { openLab, cancelLab, nearLab, reason, burstHud } from "./lab.ts";
 let storage: Storage | undefined;
 try {
@@ -251,7 +254,7 @@ const strings: Record<string, string[]> = {
   time: ["Time", "소요 시간"],
   error: ["Click again to capture mouse", "다시 클릭해 마우스를 잠그세요"],
 };
-const t = (k: string) => strings[k]?.[+ko] ?? k;
+const t = (k: string) => strings[k]?.[+ko] ?? campaignText(k, ko);
 let audio: AudioContext | undefined,
   master: GainNode,
   hum: GainNode,
@@ -564,6 +567,30 @@ function show() {
         " · " +
         t(p.cleared ? "done" : "skip")
       : "";
+  const m = g.mission,
+    failed = mode === "failure";
+  document.querySelector("header")!.innerHTML =
+    "<i></i>" + (m ? t(m.id) : "GATE 07");
+  $("back").hidden ||= !!m;
+  for (const name of ["continue", "campaign", "stageAgain", "nextStage"])
+    $(name).textContent = t(name);
+  $("continue").hidden = !title;
+  $("stageAgain").hidden = !failed;
+  $("nextStage").hidden = !end || m?.sky === true;
+  if (m && (end || failed)) {
+    document.querySelector("h1")!.textContent = t(end ? "cityWin" : "failure");
+    $("play").textContent = t(failed ? "retryCP" : "stageAgain");
+    $("stageAgain").hidden = !failed;
+    $("result").innerHTML =
+      g.time.toFixed(2) +
+      " s<br>" +
+      (ko ? "재시도 " : "Retries ") +
+      m.retries +
+      "<br>" +
+      (ko ? "도시 블록 복구 " : "City blocks restored ") +
+      cores.repaired +
+      "/3";
+  }
   for (const [id, on] of [
     ["audio", sound],
     ["shake", shake],
@@ -589,7 +616,21 @@ for (const id of ["ko", "en", "audio", "shake"])
     }
     show();
   };
-function reset() {
+let pending: StageId | undefined;
+function travel(id: StageId) {
+  if (pending || !cores.open(id)) return;
+  pending = id;
+  $("play").click();
+}
+$("campaign").onclick = () => chooser(cores, ko, travel);
+$("continue").onclick = () =>
+  cores.next ? travel(cores.next) : $("campaign").click();
+$("nextStage").onclick = () =>
+  travel(stages[stages.indexOf(g.mission?.id ?? "gate_07") + 1]);
+$("stageAgain").onclick = () => travel(g.mission!.id);
+function reset(id: StageId = g.mission?.id ?? "gate_07", retry = false) {
+  const old = g;
+
   returnDock = false;
   hushYard();
   clear();
@@ -598,6 +639,17 @@ function reset() {
   clearRange();
   g = new Game(cores);
   range.configure(g, true);
+  if (id !== "gate_07") {
+    const m = new Mission(id);
+    m.enter(g, range, retry && !!old.mission?.checkpoint);
+    if (retry) {
+      m.retries = (old.mission?.retries ?? 0) + 1;
+      g.time = old.time;
+      m.tick(g, 0);
+    }
+  }
+  if (roll) roll.gain.value = 0;
+  drawCity(g, 0);
   rewardTime = 0;
   for (const p of parts) p.life = 0;
   bank = 0;
@@ -617,6 +669,7 @@ $("back").onclick = () => {
 $("play").onclick = () => {
   init();
   canvas.requestPointerLock()?.catch(() => {
+    pending = undefined;
     $("result").textContent = t("error");
   });
 };
@@ -631,7 +684,20 @@ function pause() {
 }
 document.onpointerlockchange = () => {
   if (document.pointerLockElement === canvas) {
-    if (mode === "win") reset();
+    try {
+      if (pending) reset(pending);
+      else if (mode === "win" || mode === "failure")
+        reset(g.mission?.id, mode === "failure");
+    } catch {
+      document.exitPointerLock();
+      reset("gate_07");
+      mode = "pause";
+      show();
+      $("result").textContent = t("loadError");
+      return;
+    } finally {
+      pending = undefined;
+    }
     if (g.patrol.district && returnDock) g.patrol.finish("left");
     if (g.patrol.complete) {
       if (g.patrol.district) {
@@ -656,7 +722,11 @@ document.onpointerlockchange = () => {
 };
 window.onblur = pause;
 window.onkeydown = (e) => {
-  if (e.repeat) return;
+  if (e.repeat || pending) return;
+  if (!$("campaignPanel").hidden) {
+    if (e.code === "Escape") $("campaignPanel").hidden = true;
+    return;
+  }
   if (!$("lab").hidden) {
     if (e.code === "Escape") cancelLab();
     return;
@@ -673,6 +743,7 @@ window.onkeydown = (e) => {
   if (e.code === "Escape") return pause();
   if (e.code === "KeyR") return reset();
   const grid = g.patrol.grid;
+  if (e.code === "KeyE" && g.mission?.use(g)) return;
   if (e.code === "KeyE" && grid?.use(g)) {
     keys.clear();
     return;
@@ -750,7 +821,7 @@ document.onmousemove = (e) => {
 };
 canvas.oncontextmenu = (e) => e.preventDefault();
 canvas.onmousedown = (e) => {
-  if (mode !== "run") return;
+  if (mode !== "run" || g.mission?.collecting) return;
   if (g.patrol.grid?.watch) return;
   if (!e.button) range.down(g);
   if (e.button === 2 && g.form === 1 && !g.shift && !g.patrol.combo.dashLeft)
@@ -820,6 +891,7 @@ function frame(now: number) {
       g.tick(held("D") - held("A"), held("W") - held("S"));
       range.tick(g);
       g.patrol.tick(g, dt);
+      g.mission?.tick(g, dt);
       const unlocked = cores.unlocked;
       const added = cores.record(g, range);
       if (added.length) {
@@ -830,7 +902,7 @@ function frame(now: number) {
       bank -= dt;
       g.events.splice(0).forEach(fx);
       g.chain.events.splice(0).forEach(yardFx);
-      if (g.patrol.complete) {
+      if (g.patrol.complete || g.mission?.failed || g.stage === 3) {
         bank = 0;
         break;
       }
@@ -844,18 +916,26 @@ function frame(now: number) {
         }
     }
     if (roll) {
-      const v = g.patrol.grid?.wind(g)
-        ? strong(g.patrol.time)
-          ? 7
-          : 2
-        : g.stage === 3
-          ? 0
-          : g.chain.speed;
+      const v = g.mission?.wind(g)
+        ? 5
+        : g.patrol.grid?.wind(g)
+          ? strong(g.patrol.time)
+            ? 7
+            : 2
+          : g.stage === 3
+            ? 0
+            : g.chain.speed;
       wheel.frequency.value = 46 + v * 10;
       roll.gain.value = Math.min(0.11, v * 0.017);
     }
     if (hum) hum.gain.value = g.form === 0 && g.stage !== 3 ? 0.045 : 0;
-    if (g.patrol.complete) {
+    if (g.mission?.failed) {
+      mode = "failure";
+      clear();
+      show();
+      document.exitPointerLock();
+      void audio?.suspend();
+    } else if (g.patrol.complete) {
       mode = "patrol" + g.patrol.mode;
       clear();
       show();
@@ -874,6 +954,7 @@ function frame(now: number) {
   drawPatrol(g, range);
   drawDistrict(g);
   drawDuct(g, ko);
+  drawCity(g, mode === "run" || mode === "win" ? delta : 0);
   if (mode !== "run") challenge(g, range, false);
   if (mode === "run") {
     const selected = range.selected(g, cam.position, sight());
@@ -1116,6 +1197,7 @@ function frame(now: number) {
       $("training").textContent = t("patrol") + "  •  E";
     if (nearLab(g, sight()) && available(g, range))
       $("toast").textContent = "E  " + $("labOpen").textContent;
+    if (g.mission) status(g, range, ko, selected);
     const sizes = ["MICRO", "HUMAN", "TITAN"]
       .map(
         (k, i) =>

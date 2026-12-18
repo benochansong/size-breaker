@@ -108,7 +108,11 @@ export async function runCombo({ p, run, press, walk, click, read, punch }) {
     await p.mouse.down();
     await p.mouse.up();
     await run(3);
-    assert.equal((await inspect()).queued, true);
+    assert.equal(
+      (await inspect()).queued,
+      true,
+      JSON.stringify(await inspect()),
+    );
     await press("Escape");
     assert.equal((await inspect()).queued, false);
     await click();
