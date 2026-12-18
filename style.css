@@ -800,7 +800,7 @@ kbd {
 }
 .view img {
   width: 100%;
-  transform: translateY(-10%) scale(1.33);
+  transform: translateY(-10%);
 }
 #missionBrief {
   min-height: 2.65em;
@@ -973,4 +973,116 @@ main:not([hidden]) ~ #reward {
   left: auto;
   right: 4vw;
   transform: none;
+}
+
+h1 em {
+  font:
+    700 0.2em "Malgun Gothic",
+    sans-serif;
+  color: #96ffed;
+  display: block;
+  letter-spacing: 0.19em;
+  margin-top: 0.85em;
+}
+#languages {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+#language {
+  margin-right: 0.5em;
+  color: #bad7da;
+}
+#languages button[aria-pressed="true"] {
+  color: #8affe7;
+}
+.bar,
+.labHead,
+.labActions {
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+#unlocked {
+  grid-column: 1/-1;
+}
+@media (max-width: 1024px), (max-height: 640px) {
+  body {
+    font-size: 14px;
+  }
+  #hud {
+    font-size: calc(clamp(11px, 1.55vw, 14px) * var(--scale, 1));
+  }
+  main,
+  main.short {
+    padding: 5vh 4vw;
+  }
+  #actions {
+    width: min(65vw, 420px);
+    gap: 0.38em;
+  }
+  #actions button {
+    padding: 0.65em;
+  }
+  #scaleMark {
+    display: none;
+  }
+  #campaignPanel .sheet,
+  .sheet,
+  .labPanel {
+    padding: 1.2em;
+    width: 95vw;
+  }
+  #languages button,
+  .bar button,
+  .tabs button {
+    padding: 0.6em;
+  }
+  #lab {
+    font-size: 14px;
+  }
+  #instructions,
+  .labGrid {
+    grid-template-columns: 1fr;
+  }
+  #keys {
+    font-size: 0.9em;
+  }
+  #sizes span {
+    padding: 0.4em;
+  }
+  #missionInfo,
+  #urgent,
+  #skills {
+    max-width: 44vw;
+  }
+  #combo {
+    font-size: 0.9em;
+  }
+  #skills > div {
+    font-size: 0.9em;
+  }
+}
+@media (max-height: 500px) {
+  #keys {
+    display: none;
+  }
+  #hud.holding #keys {
+    display: block;
+  }
+  #missionInfo section,
+  #training,
+  #challenge,
+  #skills > div,
+  #moves,
+  #health {
+    padding: 0.35em 0.6em;
+  }
+  #missionInfo,
+  #urgent,
+  #skills {
+    gap: 0.21em;
+  }
+  #toast {
+    top: 53%;
+  }
 }

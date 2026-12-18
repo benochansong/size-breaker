@@ -161,7 +161,7 @@ export async function runCity({ p, press, run, walk, punch, click, read }) {
   await shot("rooftop");
   if (process.env.RETRY) {
     await run(3600);
-    assert.match(await read(), /체크포인트 재시도|Retry checkpoint/);
+    assert.match(await read(), /체크포인트에서 재시도|Retry from Checkpoint/);
     await click();
     await check((s) => s.cp && s.z === -13 && s.f === 1);
     await z(-24);

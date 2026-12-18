@@ -204,6 +204,11 @@ export async function runAtlas(
     await run(400);
     await shot("Dock");
   }
+  if (process.env.TRACE)
+    (await import("node:fs")).writeFileSync(
+      ".qa/inputs.json",
+      JSON.stringify(await p.evaluate(() => window.trace)),
+    );
   assert.equal(await p.evaluate(() => g.cores.completed.size), 5);
   assert.equal(await p.evaluate(() => g.cores.repaired), 3);
   assert.equal(await p.evaluate(() => g.cores.earned.size), 1);

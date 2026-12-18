@@ -45,7 +45,7 @@ const nodes = [
     "Quiet suit",
     "저소음 슈트",
     "Exposed MICRO detection",
-    "노출된 MICRO 감지",
+    "노출된 초소형 감지",
     "0.8s",
     "1.2s",
   ],
@@ -299,7 +299,8 @@ export function openLab(
       " " +
       total +
       "/9</span>" +
-      button("locale", ko ? "English" : "한국어") +
+      button("english", (!ko ? "✓ " : "") + "English") +
+      button("korean", (ko ? "✓ " : "") + "한국어") +
       "</div><p>" +
       tr("SIZE BURST", "크기 폭발") +
       " · " +
@@ -352,7 +353,8 @@ export function openLab(
     if (!id) return;
     msg = "";
     if (id === "cancel") return close();
-    if (id === "locale") {
+    if (id === "english" || id === "korean") {
+      if ((id === "korean") === ko) return;
       switchLanguage();
       ko = !ko;
       lang = +ko;

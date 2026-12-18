@@ -3,11 +3,60 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>SIZE BREAKER — Gate 07</title>
+    <title>SIZE BREAKER</title>
+    <script>
+      // Resolve the profile before the module graph (including WebGL) is created.
+      try {
+        const saved = localStorage.getItem("lang") || "";
+        const lang = /^ko(?:[-_][a-z]{2})?$/i.test(saved) ? "ko" : "en";
+        document.documentElement.lang = lang;
+        if (lang === "ko") document.title = "SIZE BREAKER — 크기의 지배자";
+        if (/^(en|ko)[-_][a-z]{2}$/i.test(saved))
+          localStorage.setItem("lang", lang);
+      } catch {}
+    </script>
     <link rel="stylesheet" href="/style.css" />
     <link rel="icon" href="data:," />
   </head>
   <body>
+    <div
+      id="boot"
+      role="status"
+      style="
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: #071725;
+        color: #8dffec;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        padding: 1em;
+      "
+    >
+      <strong>SIZE BREAKER</strong>
+      <p></p>
+      <button hidden onclick="location.reload()"></button>
+    </div>
+    <script>
+      {
+        const box = document.getElementById("boot"),
+          ko = document.documentElement.lang === "ko";
+        box.querySelector("p").textContent = ko
+          ? "항만을 준비하고 있습니다…"
+          : "Preparing the harbor…";
+        const fail = () => {
+          if (!box.isConnected) return;
+          box.querySelector("p").textContent = ko
+            ? "게임을 시작할 수 없습니다. WebGL 2 지원과 게임 파일을 확인하세요."
+            : "Could not start. Check WebGL 2 support and the game files.";
+          box.querySelector("button").hidden = false;
+          box.querySelector("button").textContent = ko ? "다시 시도" : "Retry";
+        };
+        window.addEventListener("error", fail, true);
+        window.addEventListener("unhandledrejection", fail);
+      }
+    </script>
     <div id="hud" hidden>
       <div id="missionInfo">
         <section><small id="clock"></small><b id="objective"></b></section>
@@ -52,7 +101,7 @@
         ><button id="cpRestart" hidden></button
         ><button id="stageAgain"></button> <button id="campaign"></button
         ><button id="labOpen"></button><button id="guide"></button
-        ><button id="settings"></button>
+        ><button id="settings"></button><button id="unlocked" hidden></button>
       </div>
       <nav>
         <button id="en">English</button> / <button id="ko">한국어</button>
@@ -82,7 +131,11 @@
       <div class="sheet">
         <div class="bar">
           <h2 id="panelTitle"></h2>
-          <button id="locale"></button><button id="closePanel"></button>
+          <div id="languages">
+            <span id="language"></span><button id="prefEn">English</button
+            ><button id="prefKo">한국어</button>
+          </div>
+          <button id="closePanel"></button>
         </div>
         <div id="preferences">
           <div class="tabs">

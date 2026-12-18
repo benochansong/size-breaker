@@ -5,7 +5,7 @@ import type { Game } from "./game.ts";
 import type { Range } from "./range.ts";
 const $ = (id: string) => document.getElementById(id)!;
 const labels: Record<string, string[]> = {
-  atlas_07: ["ATLAS-07", "움직이는 요새"],
+  atlas_07: ["ATLAS-07", "ATLAS-07 — 움직이는 요새"],
   finalBattle: ["Final Battle", "최종 결전"],
   viaq: ["Barrel Q", "포신 축소"],
   viarock: ["Boulder", "확대 바위"],
@@ -24,8 +24,8 @@ const labels: Record<string, string[]> = {
   campaign: ["Campaign", "캠페인"],
   nextStage: ["Next stage", "다음 스테이지"],
   continue: ["Continue", "계속하기"],
-  stageAgain: ["Restart stage", "처음부터"],
-  retryCP: ["Retry checkpoint", "체크포인트 재시도"],
+  stageAgain: ["Restart Stage", "스테이지 처음부터"],
+  retryCP: ["Retry from Checkpoint", "체크포인트에서 재시도"],
   failure: ["TRY AGAIN", "재도전"],
   cityWin: ["BLOCK RESTORED", "블록 복구 완료"],
   liftExit: ["Reach the blue exit", "파란 출구로 이동"],
@@ -37,7 +37,7 @@ const labels: Record<string, string[]> = {
   raiseBox: ["RMB + F · Block the beam", "우클릭 + F · 광선 차단"],
   lowerBox: ["RMB + Q · Clear beam B", "우클릭 + Q · B 광선 통과"],
   raiseOne: ["RMB + F · Block beam A", "우클릭 + F · A 광선 차단"],
-  collect: ["HUMAN + E · Recover the block", "HUMAN + E · 블록 회수"],
+  collect: ["HUMAN + E · Recover the block", "일반 + E · 블록 회수"],
   throwGap: ["Throw through the moving slot → F", "움직이는 틈으로 투척 → F"],
   bridge: ["Lock broken · Bridge lowering", "잠금 파괴 · 다리 하강 중"],
   crossBridge: ["Cross the bridge on the right", "오른쪽 다리로 이동"],
@@ -56,7 +56,9 @@ const labels: Record<string, string[]> = {
     "불러오기 실패 · 재시도 또는 스테이지 선택",
   ],
 };
-export const campaignText = (k: string, ko: boolean) => labels[k]?.[+ko] ?? k;
+import { translate } from "./language.ts";
+export const campaignText = (k: string, ko: boolean) =>
+  translate(labels, k, ko);
 import { openLayer, dismiss } from "./interface.ts";
 export function chooser(
   c: Cores,
@@ -94,8 +96,11 @@ export function chooser(
   root.innerHTML =
     '<div class="sheet"><div class="bar"><h2>' +
     t("Campaign", "캠페인") +
-    '</h2><button id="routeLang">' +
-    (ko ? "English" : "한국어") +
+    '</h2><button id="routeEn">' +
+    (!ko ? "✓ " : "") +
+    'English</button><button id="routeKo">' +
+    (ko ? "✓ " : "") +
+    "한국어" +
     '</button><button id="closeMap">Esc　' +
     t("Back", "돌아가기") +
     '</button></div><p class="totals">' +
@@ -135,10 +140,15 @@ export function chooser(
       .forEach((o) =>
         o.setAttribute("aria-pressed", String(o.dataset.stage === id)),
       );
-    ($("scene") as HTMLImageElement).src = new URL(
-      `./docs/visual/after/${scenes[i]}.jpg`,
-      import.meta.url,
-    ).href;
+    const image = $("scene") as HTMLImageElement;
+    image.alt = campaignText(id, ko);
+    image.onerror = () => {
+      image.alt = t(
+        "Preview unavailable · Select Start to play",
+        "미리보기를 표시할 수 없습니다 · 시작하기로 입장하세요",
+      );
+    };
+    image.src = new URL(`./previews/${scenes[i]}.jpg`, import.meta.url).href;
     $("missionBrief").textContent = desc[i];
     ($("launch") as HTMLButtonElement).disabled = !c.open(id);
     $("launch").textContent = c.open(id)
@@ -152,10 +162,11 @@ export function chooser(
     const el = (e.target as HTMLElement).closest("button");
     if (!el || el.disabled) return;
     if (el.dataset.stage) preview(el.dataset.stage as StageId);
-    else if (el.id === "routeLang") {
+    else if (el.id === "routeEn" || el.id === "routeKo") {
+      if ((el.id === "routeKo") === ko) return;
       change();
       chooser(c, !ko, select, change, selected);
-      $("routeLang").focus();
+      $(el.id).focus();
     } else if (el.id === "closeMap") dismiss();
     else if (el.id === "launch") {
       dismiss();
@@ -225,7 +236,9 @@ export function status(g: Game, r: Range, ko: boolean, selected: boolean) {
       "challenge",
       m.lab
         ? !m.checkpoint
-          ? "5 m　× TITAN"
+          ? ko
+            ? "5 m　거대화 금지"
+            : "5 m　× TITAN"
           : "A " +
             (m.blocked(g, 1) ? "● ✓" : "○ ×") +
             "　B " +

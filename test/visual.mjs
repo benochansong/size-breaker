@@ -19,6 +19,19 @@ try {
   await p.addInitScript(() => {
     let frame,
       now = 0;
+    window.registrations = 0;
+    window.contextCount = 0;
+    const add = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (...args) {
+      if (this === window || this === document) window.registrations++;
+      return add.apply(this, args);
+    };
+    window.AudioContext = class extends AudioContext {
+      constructor(...args) {
+        super(...args);
+        window.contextCount++;
+      }
+    };
     window.raf = requestAnimationFrame.bind(window);
     window.clock = performance.now.bind(performance);
     performance.now = () => now;
@@ -51,6 +64,7 @@ try {
         tick.call(this, g);
       };
       const { renderer, cam } = await import(src("world"));
+      window.sound = (await import(src("main"))).audio;
       window.renderer = renderer;
       window.cam = cam;
       go(1);
@@ -67,8 +81,17 @@ try {
   await p.waitForFunction(() => document.pointerLockElement, null, {
     polling: 50,
   });
+  if (process.env.CARDS) {
+    await p.setViewportSize({ width: 800, height: 450 });
+    await p.addStyleTag({
+      content: "#hud,#reward,#session,.bot{display:none!important}",
+    });
+  }
   const shot = async (name) => {
-    await p.screenshot({ path: dir + "/" + name + ".jpg", quality: 93 });
+    await p.screenshot({
+      path: dir + "/" + name + ".jpg",
+      quality: process.env.CARDS ? 82 : 93,
+    });
     console.log(
       name,
       await p.evaluate(() => [
@@ -225,6 +248,9 @@ try {
         renderer.info.memory.geometries,
         renderer.info.memory.textures,
         renderer.info.programs.length,
+        window.registrations,
+        window.contextCount,
+        window.sound.director.mix.loops.size,
       ]);
     const sizes = [];
     await reset("atlas_07");
@@ -245,7 +271,7 @@ try {
       polling: 50,
     });
     const cycles = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       for (const id of [
         "prism_lab",
         "ironworks",
@@ -257,7 +283,7 @@ try {
       cycles.push(await mem());
     }
     console.log("round trips", cycles);
-    assert.deepEqual(cycles[2], cycles[1]);
+    for (const cycle of cycles.slice(2)) assert.deepEqual(cycle, cycles[1]);
     for (const level of ["medium", "high", "low"]) {
       await reset();
       const used = await p.evaluate(() => {

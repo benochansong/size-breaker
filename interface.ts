@@ -76,7 +76,12 @@ export class Preferences {
       this.paint(this.ko);
     };
     $("closePanel").onclick = dismiss;
-    $("locale").onclick = switchLanguage;
+    $("prefEn").onclick = () => {
+      if (this.ko) switchLanguage();
+    };
+    $("prefKo").onclick = () => {
+      if (!this.ko) switchLanguage();
+    };
     ["display", "mixer", "access"].forEach(
       (id, i) =>
         ($(id).onclick = () => {
@@ -105,7 +110,7 @@ export class Preferences {
       display: t("Display", "화면"),
       mixer: t("Sound", "소리"),
       access: t("Controls & accessibility", "조작·접근성"),
-      locale: ko ? "English" : "한국어",
+      language: t("Language", "언어"),
       closePanel: t("Esc · Back", "Esc · 돌아가기"),
       sensLabel: t("Mouse sensitivity", "마우스 감도"),
       sValue: this.sensitivity + "%",
@@ -146,7 +151,10 @@ export class Preferences {
           t("Move and look", "이동과 시점"),
         ],
         [k(bindings.jump), t("Jump", "점프")],
-        [bindings.size.map(k).join(" / "), "MICRO · HUMAN · TITAN"],
+        [
+          bindings.size.map(k).join(" / "),
+          t("MICRO · HUMAN · TITAN", "초소형 · 일반 · 거대"),
+        ],
         [
           "Esc / " + k(bindings.reset),
           t("Pause / restart stage", "일시정지 / 임무 초기화"),

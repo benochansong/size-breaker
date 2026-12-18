@@ -98,6 +98,15 @@ test("Ironworks swept plate: early, late, mistimed and successful launch window"
     assert(!shoot(60, frame, 1).m.unlocked);
     assert(shoot(60, frame).m.unlocked);
   }
+  for (const fps of [30, 60]) {
+    const step = 120 / fps;
+    const success = Array.from({ length: fps }, (_, i) => step * i).filter(
+      (i) => shoot(i, step).m.unlocked,
+    );
+    const span = (success.at(-1) - success[0]) / 120;
+    console.log("Ironworks", fps, success[0], success.at(-1), span);
+    assert(span >= 0.3);
+  }
   const ticks = Array.from({ length: 120 }, (_, i) => i).filter(
     (i) => shoot(i, 1).m.unlocked,
   );

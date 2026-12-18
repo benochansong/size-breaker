@@ -36,7 +36,7 @@ try {
   assert.equal(await p.evaluate(() => document.activeElement.id), "campaign");
   await choose("#labOpen");
   await choose('[data-op="goals"]');
-  await choose('[data-op="locale"]');
+  await choose('[data-op="korean"]');
   assert.equal(await p.locator(".goal").count(), 9);
   await esc();
   await choose("#settings");
@@ -60,7 +60,8 @@ try {
   });
   await p.reload();
   await choose("#labOpen");
-  for (const k of ["A1", "A2", "locale"]) await choose('[data-op="' + k + '"]');
+  for (const k of ["A1", "A2", "english"])
+    await choose('[data-op="' + k + '"]');
   assert.match(await p.innerText(".labNote"), /A1.*A2/);
   await choose('[data-op="apply"]');
   await p.reload();
@@ -164,65 +165,109 @@ try {
             bad.push(id + "+" + k);
       return bad;
     }, selector);
-  for (const [width, height] of [
-    [1280, 720],
-    [1366, 768],
-    [1920, 1080],
-  ]) {
-    await p.setViewportSize({ width, height });
-    for (const lang of ["ko", "en"]) {
-      await click("#" + lang);
-      assert.deepEqual(await bounds("main button"), []);
-      for (const sel of ["#guide", "#settings", "#labOpen", "#campaign"]) {
-        await click(sel);
-        if (sel === "#campaign")
-          await p.locator("#scene").evaluate((img) => img.decode());
-        assert.deepEqual(await bounds(".layer button"), []);
-        await esc();
-      }
-      await click("#play");
-      await lock();
-      for (const mode of ["fight", "inside", "pad", "core", "shield"]) {
-        await p.evaluate((mode) => {
-          const a = g.mission.atlas;
-          a.set(
-            mode,
-            mode === "core"
-              ? 12
-              : mode === "pad"
-                ? 6
-                : mode === "shield"
-                  ? 4
-                  : 2,
-          );
-          a.move = mode === "fight" ? "charge" : undefined;
-          a.cooling = 9.6;
-          if (mode === "inside") {
-            g.form = g.target = 0;
-            g.x = 400;
-            g.z = 0;
-            a.seals[0] = true;
-          }
-        }, mode);
-        await p.evaluate(
-          () =>
-            new Promise((r) =>
-              requestAnimationFrame(() => requestAnimationFrame(() => r())),
-            ),
-        );
-        assert.deepEqual(
-          await bounds(
-            "#missionInfo,#urgent,#skills,footer,#toast,#reward,#reticle",
-          ),
-          [],
-          mode + width + lang,
-        );
-        if (width === 1280 && lang === "ko" && mode === "inside")
-          await p.screenshot({ path: ".qa/timer115.jpg" });
-      }
-      await paused();
+  for (const scale of [115, 90, 100]) {
+    if (scale !== 115) {
+      await click("#settings");
+      await click("#access");
+      await click("#scale");
+      await esc();
     }
-    console.log("bounds EN + KO, HUD 115%", width, height);
+    for (const [width, height] of [
+      [800, 450],
+      [1280, 720],
+      [1366, 768],
+      [1920, 1080],
+    ]) {
+      await p.setViewportSize({ width, height });
+      for (const lang of ["ko", "en"]) {
+        await click("#" + lang);
+        if (width > 800) assert.deepEqual(await bounds("main button"), []);
+        for (const sel of ["#guide", "#settings", "#labOpen", "#campaign"]) {
+          await click(sel);
+          if (sel === "#campaign")
+            await p.locator("#scene").evaluate((img) => img.decode());
+          if (width > 800) assert.deepEqual(await bounds(".layer button"), []);
+          await esc();
+        }
+        await click("#play");
+        await lock();
+        for (const mode of ["fight", "inside", "pad", "core", "shield"]) {
+          await p.evaluate((mode) => {
+            const a = g.mission.atlas;
+            a.set(
+              mode,
+              mode === "core"
+                ? 12
+                : mode === "pad"
+                  ? 6
+                  : mode === "shield"
+                    ? 4
+                    : 2,
+            );
+            a.move = mode === "fight" ? "charge" : undefined;
+            a.cooling = 9.6;
+            if (mode === "inside") {
+              g.form = g.target = 0;
+              g.x = 400;
+              g.z = 0;
+              a.seals[0] = true;
+            }
+          }, mode);
+          await p.evaluate(
+            () =>
+              new Promise((r) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => r())),
+              ),
+          );
+          assert.deepEqual(
+            await bounds(
+              "#missionInfo,#urgent,#skills,footer,#toast,#reward,#reticle",
+            ),
+            [],
+            mode + width + lang,
+          );
+          if (
+            width === 1280 &&
+            lang === "ko" &&
+            mode === "inside" &&
+            scale === 115
+          ) {
+            await paused();
+            const snap = () =>
+              p.evaluate(() => [
+                g.time,
+                g.x,
+                g.z,
+                g.form,
+                g.patrol.hp,
+                g.mission.atlas.cooling,
+                ...g.mission.atlas.seals,
+                audio.ctx.currentTime,
+                audio.director.mix.loops.size,
+              ]);
+            const prev = await snap();
+            await click("#settings");
+            for (let i = 0; i < 5; i++) {
+              await click("#prefEn");
+              await click("#prefKo");
+            }
+            assert.deepEqual(await snap(), prev);
+            await esc();
+            await click("#play");
+            await lock();
+          }
+          if (
+            width === 1280 &&
+            lang === "ko" &&
+            mode === "inside" &&
+            scale === 115
+          )
+            await p.screenshot({ path: ".qa/timer115.jpg" });
+        }
+        await paused();
+      }
+      console.log("bounds EN + KO, HUD", scale, width, height);
+    }
   }
   assert.deepEqual(errors, []);
   console.log(

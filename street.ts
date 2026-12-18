@@ -66,6 +66,7 @@ for (const x of [33, 54, 75]) {
   box(crane, steel, 0, 25, 0, 21, 1.4, 1.6);
   box(crane, yellow, 1, 27, 0, 4, 2, 2);
   box(crane, ink, 0, 17, 0, 16, 0.6, 0.6);
+  batch(crane);
 }
 for (const x of [46.5, 61.5])
   for (let i = 0; i < 12; i++)
@@ -103,6 +104,8 @@ label(port, "↑  07", 54, 3, -46, 5, 1.6, "#70eaff");
 label(port, "A", 33, 9, -19.98, 4, 4);
 label(port, "A", 36.6, 10, -27, 5, 5).rotation.y = Math.PI / 2;
 label(port, "B", 78, 3, -34.9, 4, 3);
+import { batch } from "./look.ts";
+batch(port);
 const pieces = model.parts.map(({ box: [x, y, z, w, h, d] }, i) => {
   const root = group(port, x, y, z);
   box(root, steel, 0, h / 2, 0, w, h, d);

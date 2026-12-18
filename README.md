@@ -288,3 +288,21 @@ Windows Chrome 159, AMD Radeon 880M, ANGLE Direct3D 11 하드웨어 렌더링에
 Esc → 설정에서 화면, 소리, 조작·접근성 탭을 엽니다. 마우스 감도 25–250%, HUD 90·100·115%, 첫 하역장 안내를 설정할 수 있습니다. 같은 브라우저와 사이트에서 설정과 완료·성장 기록을 유지합니다. 체크포인트는 현재 시도에만 적용됩니다. 재시도는 누적 시간을 유지하며 R은 해당 스테이지를 처음부터 다시 시작합니다. 일시정지 중 연구실은 열람용입니다.
 
 [화면 변경 전후 비교](docs/interface/index.html)는 로컬에서 열 수 있습니다. 개발 서버에서 `node test/interface.mjs`는 임시 프로필로 키보드 조작, 성장 배분, 음량 0, 잠금 거부, 포커스 이탈과 두 언어의 배치를 점검합니다. 보스 단계별 화면 검사는 직접 지정한 상태를 사용합니다.
+
+## 15 영어 기본판과 itch.io 검증
+
+브라우저 언어와 관계없이 첫 화면은 영어입니다. 메인이나 Esc → Settings → Language에서 한국어로 바꿀 수 있습니다. 마우스 잠금이 거부되면 잠금 없이 시작을 선택하고 방향키로 시점을 조절합니다.
+
+Windows PowerShell에서 일반 빌드와 별개로 다음 명령을 실행합니다. 패키지 스크립트는 매번 .qa 아래에 새 폴더를 만들며 기존 release를 교체하지 않습니다. Playwright는 설치된 Chrome, Edge와 별도 Firefox를 사용합니다.
+
+```powershell
+pnpm.cmd typecheck
+pnpm.cmd test
+pnpm.cmd build
+.\scripts\package.ps1
+$env:PLAYWRIGHT_BROWSERS_PATH="$PWD\.qa\browsers"
+pnpm.cmd exec playwright install firefox
+node test/release.mjs
+```
+
+마지막 검사는 .qa/current-build.json이 지정한 ZIP의 해시와 압축 해제 파일을 확인한 뒤 임시 HTTP 서버에서 실행합니다. Chrome만 시험할 때는 `node test/release.mjs chrome`을 사용합니다. 입력 재생에는 테스트 전용 가상 프레임 시계를 사용합니다. [검증 결과](release/RELEASE_REPORT_KO.md)와 [비공개 미리보기 절차](release/UPLOAD_GUIDE_KO.md)를 참고하세요.

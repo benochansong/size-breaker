@@ -8,7 +8,11 @@ try {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   p.on("console", (msg) => {
-    if (msg.text().startsWith("VFX") || msg.type() === "error")
+    if (
+      msg.text().startsWith("[i18n]") ||
+      msg.text().startsWith("VFX") ||
+      msg.type() === "error"
+    )
       errors.push(msg.text());
   });
   p.on("pageerror", (e) => {
@@ -36,6 +40,7 @@ try {
       return 1;
     };
     window.advance = (n) => {
+      window.trace?.push(["frame", n, window.chunk ?? 10]);
       now ??= performance.now();
       while (n > 0) {
         const ticks = Math.min(window.chunk ?? 10, n);
@@ -45,6 +50,37 @@ try {
       }
     };
   });
+  if (process.env.TRACE)
+    await p.addInitScript(() => {
+      window.trace = [];
+      const record = (...e) => window.trace.push(e);
+      window.addEventListener(
+        "click",
+        (e) => {
+          if (!e.isTrusted) return;
+          const id = e.target.closest("button")?.id;
+          if (id && ["play", "nextStage", "en", "ko"].includes(id))
+            record("click", id);
+        },
+        true,
+      );
+      for (const type of [
+        "keydown",
+        "keyup",
+        "mousedown",
+        "mouseup",
+        "mousemove",
+      ])
+        window.addEventListener(
+          type,
+          (e) => {
+            if (!document.querySelector("main")?.hidden) return;
+            if (type === "mousemove" && e.isTrusted) return;
+            record(type, e.code ?? e.button, e.movementX, e.movementY);
+          },
+          true,
+        );
+    });
   await p.goto("http://127.0.0.1:5173");
   const run = (n) => p.evaluate((n) => window.advance(n), n);
   const press = async (k, n = 1) => {

@@ -32,6 +32,7 @@ import {
   renderer,
   cam,
   renderWorld,
+  translateSigns,
   box,
   steel,
   orange,
@@ -79,7 +80,7 @@ let range = new Range(),
   picked: ReturnType<Range["candidate"]>;
 let g = new Game(cores),
   mode = "title",
-  ko = setting("lang") === "ko",
+  ko = document.documentElement.lang === "ko",
   sound = setting("audio") !== "off",
   shake = setting("shake") !== "off";
 const levels = defaults.map((d, i) => {
@@ -286,7 +287,7 @@ const strings: Record<string, string[]> = {
   shrink: ["Q Shrink", "Q 축소"],
   grow: ["F Enlarge", "F 확대"],
   find: ["Aim at the crate with RMB", "빈손 우클릭으로 상자 조준"],
-  fetch: ["Get a stone from RANGE", "RANGE에서 돌 집기"],
+  fetch: ["Get a stone from RANGE", "투척장에서 돌 집기"],
   line: ["At the + line, aim at the teal diamond", "+ 선에서 청록 마름모 조준"],
   air: ["F Enlarge", "F 공중 확대"],
   pick: ["E  Pick up", "E  집기"],
@@ -304,19 +305,19 @@ const strings: Record<string, string[]> = {
   resume: ["Resume", "계속 진행"],
   win: ["EXTRACTED", "탈출 성공"],
   again: ["Retry", "다시 하기"],
-  space: ["Move to a wider area", "더 넓은 곳으로 이동하세요"],
+  space: ["Move to an open area to grow.", "더 넓은 곳으로 이동하세요"],
   near: ["Move closer to the terminal", "단말기에 접근하세요"],
-  human: ["Switch to HUMAN • 2", "2번으로 HUMAN 전환"],
+  human: ["Switch to HUMAN • 2", "2번으로 일반 크기 전환"],
   open: ["Shield disabled", "방어막 해제"],
   locked: [
     "Locked • Enter the MICRO vent",
-    "잠금 유지 · MICRO 정비구로 진입하세요",
+    "잠금 유지 · 초소형으로 정비구에 진입하세요",
   ],
-  titan: ["Switch to TITAN • 3", "3번으로 TITAN 전환"],
+  titan: ["Switch to TITAN • 3", "3번으로 거대화"],
   crack: ["Armor cracked • One more hit", "장갑 균열 · 한 번 더 타격하세요"],
-  vent: ["Enter the vent as MICRO • 1", "1번 MICRO로 정비구 침투"],
-  terminal: ["Disable shield • HUMAN + E", "HUMAN으로 단말기 작동 · E"],
-  gate: ["Break Gate 07 • TITAN + LMB", "TITAN으로 07번 문 파괴 · 좌클릭"],
+  vent: ["Enter the vent as MICRO • 1", "1번으로 작아져 정비구에 들어가세요"],
+  terminal: ["Disable shield • HUMAN + E", "일반 크기로 단말기 작동 · E"],
+  gate: ["Break Gate 07 • TITAN + LMB", "거대 주먹으로 07번 문 파괴 · 좌클릭"],
   exit: ["Return to the exit pad", "탈출 패드로 귀환"],
   keys: [
     "WASD Move　·　Space Jump　·　Esc Pause",
@@ -327,9 +328,14 @@ const strings: Record<string, string[]> = {
   shake: ["Shake", "흔들림"],
   changes: ["Size changes", "변신 횟수"],
   time: ["Time", "소요 시간"],
-  error: ["Click again to capture mouse", "다시 클릭해 마우스를 잠그세요"],
+  error: [
+    "Retry mouse capture or use arrow keys to look.",
+    "다시 시도하거나 잠금 없이 방향키로 시점을 조작하세요.",
+  ],
 };
-const t = (k: string) => strings[k]?.[+ko] ?? campaignText(k, ko);
+import { translate } from "./language.ts";
+const t = (k: string) =>
+  Object.hasOwn(strings, k) ? translate(strings, k, ko) : campaignText(k, ko);
 const parts = Array.from({ length: 12 }, (_, i) => ({
   m: box(scene, i < 12 ? steel : 0xe1ba90, 0, 0, 0, 1, 1, 1),
   v: new T.Vector3(),
@@ -403,9 +409,24 @@ function show() {
   $("hud").hidden = !menu.hidden;
   menu.classList.toggle("short", !title);
   document.documentElement.lang = ko ? "ko" : "en";
+  document.title = ko ? "SIZE BREAKER — 크기의 지배자" : "SIZE BREAKER";
+  for (const id of ["ko", "en", "prefKo", "prefEn"]) {
+    const on = ko === id.toLowerCase().endsWith("ko");
+    $(id).setAttribute("aria-pressed", String(on));
+    $(id).textContent =
+      (on ? "✓ " : "") +
+      (id.toLowerCase().endsWith("ko") ? "한국어" : "English");
+  }
+  translateSigns(ko);
+  $("unlocked").textContent = ko
+    ? "마우스 잠금 없이 시작"
+    : "Play without pointer lock";
+  if (title)
+    document.querySelector("h1")!.innerHTML =
+      "SIZE<br><span>BREAKER</span>" + (ko ? "<em>크기의 지배자</em>" : "");
   const p = g.patrol,
     c = p.combo;
-  if (!title)
+  if (!title && !menu.hidden)
     document.querySelector("h1")!.textContent = t(
       p.district && p.complete
         ? p.mode === "win"
@@ -470,7 +491,7 @@ function show() {
       ? t("time") +
         " " +
         g.time.toFixed(2) +
-        " s<br>" +
+        (ko ? "초<br>" : " s<br>") +
         t("changes") +
         " " +
         g.changes +
@@ -508,7 +529,7 @@ function show() {
   const m = g.mission,
     failed = mode === "failure";
   document.querySelector("header")!.innerHTML =
-    "<i></i>" + (m ? t(m.id) : "GATE 07");
+    "<i></i>" + t(m?.id ?? "gate_07");
   $("back").hidden ||= !!m;
   for (const name of ["continue", "campaign", "stageAgain", "nextStage"])
     $(name).textContent = t(name);
@@ -539,7 +560,7 @@ function show() {
     $("stageAgain").hidden = !failed;
     $("result").innerHTML =
       g.time.toFixed(2) +
-      " s<br>" +
+      (ko ? "초<br>" : " s<br>") +
       (ko ? "재시도 " : "Retries ") +
       m.retries +
       "<br>" +
@@ -707,6 +728,7 @@ function lockRejected() {
   audio.pause();
   pending = undefined;
   retryBoss = false;
+  $("unlocked").hidden = false;
   $("result").textContent = t("error");
 }
 document.onpointerlockerror = lockRejected;
@@ -716,56 +738,68 @@ function pause() {
   bank = 0;
   clear();
   show();
-  document.exitPointerLock();
+  document.exitPointerLock?.();
   audio.pause();
 }
-document.onpointerlockchange = () => {
-  if (document.pointerLockElement === canvas) {
-    if (!entering) return;
-    $("loading").hidden = true;
-    entering = false;
-    failedStage = undefined;
-    try {
-      if (retryBoss) reset(g.mission?.id, true);
-      else if (pending) reset(pending);
-      else if (mode === "win" || mode === "failure")
-        reset(g.mission?.id, mode === "failure");
-    } catch {
-      document.exitPointerLock();
-      reset("gate_07");
-      mode = "pause";
-      show();
-      audio.pause();
-      failedStage = pending;
-      $("play").textContent = t("retry");
-      $("result").textContent = t("loadError");
-      return;
-    } finally {
-      pending = undefined;
-      retryBoss = false;
-    }
-    if (g.patrol.district && returnDock) g.patrol.finish("left");
-    if (g.patrol.complete) {
-      if (g.patrol.district) {
-        for (const s of range.stones)
-          if (s.state !== "held" && s.state !== "ready") range.home(s, g);
-        for (const f of g.chain.debris) f.life = 0;
-        clearRange();
-        picked = undefined;
-      }
-      audio.director?.reset();
-      if (returnDock) g.patrol.leave(g);
-      else if (g.patrol.district) g.patrol.enter(g);
-      else g.patrol.start(g, true);
-      returnDock = false;
-      bank = 0;
-    }
-    clear();
-    mode = "run";
-    prev = Math.max(prev, performance.now());
-    show();
-  } else pause();
+let freeLook = false;
+$("unlocked").onclick = () => {
+  if (entering || mode === "run" || layer()) return;
+  pending = failedStage;
+  entering = true;
+  audio.start();
+  beginRun(true);
 };
+document.onpointerlockchange = () => {
+  if (document.pointerLockElement === canvas) beginRun(false);
+  else if (!freeLook) pause();
+};
+function beginRun(unlocked: boolean) {
+  freeLook = unlocked;
+  $("unlocked").hidden = true;
+  if (!entering) return;
+  $("loading").hidden = true;
+  entering = false;
+  failedStage = undefined;
+  try {
+    if (retryBoss) reset(g.mission?.id, true);
+    else if (pending) reset(pending);
+    else if (mode === "win" || mode === "failure")
+      reset(g.mission?.id, mode === "failure");
+  } catch {
+    document.exitPointerLock?.();
+    reset("gate_07");
+    mode = "pause";
+    show();
+    audio.pause();
+    failedStage = pending;
+    $("play").textContent = t("retry");
+    $("result").textContent = t("loadError");
+    return;
+  } finally {
+    pending = undefined;
+    retryBoss = false;
+  }
+  if (g.patrol.district && returnDock) g.patrol.finish("left");
+  if (g.patrol.complete) {
+    if (g.patrol.district) {
+      for (const s of range.stones)
+        if (s.state !== "held" && s.state !== "ready") range.home(s, g);
+      for (const f of g.chain.debris) f.life = 0;
+      clearRange();
+      picked = undefined;
+    }
+    audio.director?.reset();
+    if (returnDock) g.patrol.leave(g);
+    else if (g.patrol.district) g.patrol.enter(g);
+    else g.patrol.start(g, true);
+    returnDock = false;
+    bank = 0;
+  }
+  clear();
+  mode = "run";
+  prev = Math.max(prev, performance.now());
+  show();
+}
 window.onblur = () => {
   pause();
   audio.pause();
@@ -923,7 +957,8 @@ function combatHud() {
   const p = g.patrol,
     c = p.combo,
     now = p.time;
-  const time = (until: number) => Math.max(0, until - now).toFixed(1) + "s";
+  const time = (until: number) =>
+    Math.max(0, until - now).toFixed(1) + (ko ? "초" : "s");
   const free = !g.attack && !c.slammed && now >= c.recover;
   const canDash =
     free &&
@@ -978,6 +1013,7 @@ function combatHud() {
   hud("training", t(guide));
 }
 let effectsFailed = false;
+let sizeDisplay = -1;
 function frame(now: number) {
   const delta = clamp((now - prev) / 1000, 0, 0.1);
   prev = now;
@@ -985,6 +1021,18 @@ function frame(now: number) {
     bank += delta;
     const [right, forward] = movement();
     while (bank >= dt - 1e-9) {
+      if (freeLook) {
+        g.yaw +=
+          (Number(keys.has("ArrowLeft")) - Number(keys.has("ArrowRight"))) *
+          dt *
+          2;
+        g.pitch = clamp(
+          g.pitch +
+            (Number(keys.has("ArrowDown")) - Number(keys.has("ArrowUp"))) * dt,
+          -1.2,
+          1.21,
+        );
+      }
       g.tick(right, forward);
       range.tick(g);
       g.patrol.tick(g, dt);
@@ -1020,17 +1068,17 @@ function frame(now: number) {
       mode = "failure";
       clear();
       show();
-      document.exitPointerLock();
+      document.exitPointerLock?.();
       audio.pause();
     } else if (g.patrol.complete) {
       mode = "patrol" + g.patrol.mode;
       clear();
       show();
-      document.exitPointerLock();
+      document.exitPointerLock?.();
     } else if (g.stage === 3) {
       mode = "win";
       show();
-      document.exitPointerLock();
+      document.exitPointerLock?.();
       clear();
     }
   }
@@ -1118,7 +1166,10 @@ function frame(now: number) {
             ? "terminal"
             : "vent";
     hud("objective", t(goal) + (g.stage === 1 ? "   " + g.hits + "/2" : ""));
-    hud("clock", "GATE 07   /   " + g.time.toFixed(1) + " s");
+    hud(
+      "clock",
+      t("gate_07") + "   /   " + g.time.toFixed(1) + (ko ? "초" : " s"),
+    );
     const choice = interaction();
     const prompt =
       choice === "lab"
@@ -1173,7 +1224,7 @@ function frame(now: number) {
     pin.hidden = yard || distance < 1.8 || nearLine || !!air;
     const battle = g.patrol;
     if (g.stage === 2 && !battle.active && Math.hypot(g.x - 6, g.z - 20) < 11)
-      hud("training", t("district") + " · HUMAN + E");
+      hud("training", t("district") + (ko ? " · 일반 + E" : " · HUMAN + E"));
 
     $("combo").hidden =
       !battle.active || !!battle.outside || !battle.combo.count;
@@ -1280,7 +1331,9 @@ function frame(now: number) {
           );
           hud(
             "keys",
-            grid.watch ? t("leaveCam") : t("gridTitle") + "  /  MICRO",
+            grid.watch
+              ? t("leaveCam")
+              : t("gridTitle") + (ko ? "  /  초소형" : "  /  MICRO"),
           );
           if (g.ttl <= 0)
             hud(
@@ -1348,19 +1401,25 @@ function frame(now: number) {
     $("pin").classList.toggle("locate", goal === "vent" && g.form !== 0);
     $("pin").classList.toggle("destroy", goal === "gate");
     $("hud").classList.toggle("combat", battle.active);
-    const sizes = ["MICRO", "HUMAN", "TITAN"]
-      .map(
-        (k, i) =>
-          '<span class="' +
-          (g.target === i ? "active" : "") +
-          '">' +
-          (i + 1) +
-          "　" +
-          k +
-          "</span>",
+    const displayKey = g.target + 3 * Number(ko);
+    if (sizeDisplay !== displayKey) {
+      sizeDisplay = displayKey;
+      const sizes = (
+        ko ? ["초소형", "일반", "거대"] : ["MICRO", "HUMAN", "TITAN"]
       )
-      .join("");
-    if ($("sizes").innerHTML !== sizes) $("sizes").innerHTML = sizes;
+        .map(
+          (k, i) =>
+            '<span class="' +
+            (g.target === i ? "active" : "") +
+            '">' +
+            (i + 1) +
+            "　" +
+            k +
+            "</span>",
+        )
+        .join("");
+      $("sizes").innerHTML = sizes;
+    }
   }
   burstHud(g, ko);
   const delayReward =
@@ -1374,8 +1433,8 @@ function frame(now: number) {
     "session",
     cores.session
       ? ko
-        ? "이 세션에서만 유지됩니다"
-        : "Saved for this session only"
+        ? "이번 플레이 중에만 진행 기록이 유지됩니다."
+        : "Progress will only be saved for this session."
       : "",
   );
   hud(
@@ -1406,4 +1465,5 @@ function frame(now: number) {
 }
 range.configure(g, true);
 show();
+$("boot").remove();
 requestAnimationFrame(frame);

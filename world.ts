@@ -75,6 +75,17 @@ export function box(
   m.scale.set(w, h, d);
   return m;
 }
+import { signs, translate } from "./language.ts";
+const signKeys = new Map(
+  Object.entries(signs).map(([id, pair]) => [pair[0], id]),
+);
+const repaint = new Set<() => void>();
+let korean = document.documentElement.lang === "ko";
+export function translateSigns(ko: boolean) {
+  if (korean === ko) return;
+  korean = ko;
+  for (const paint of repaint) paint();
+}
 export function label(
   p: T.Object3D,
   str: string,
@@ -86,15 +97,27 @@ export function label(
   color = "#fff3db",
 ) {
   const cv = document.createElement("canvas");
-  cv.width = 1024;
-  cv.height = 512;
+  cv.width = w >= 6 ? 1024 : w >= 1.5 || str.length > 4 ? 512 : 256;
+  cv.height = cv.width / 2;
   const ctx = cv.getContext("2d")!;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = color;
-  ctx.font = "1000 400px Arial Black, Arial";
-  ctx.fillText(str, 512, 272, 990);
+  ctx.scale(cv.width / 1024, cv.height / 512);
   const map = new T.CanvasTexture(cv);
+  const key = signKeys.get(str);
+  const paint = () => {
+    ctx.clearRect(0, 0, 1024, 512);
+    ctx.font =
+      '900 390px Arial Black, Arial,"Malgun Gothic","Noto Sans KR", sans-serif';
+    ctx.fillText(key ? translate(signs, key, korean) : str, 512, 268, 988);
+    map.needsUpdate = true;
+  };
+  paint();
+  if (key) {
+    repaint.add(paint);
+    map.addEventListener("dispose", () => repaint.delete(paint));
+  }
   map.colorSpace = T.SRGBColorSpace;
   const m = new T.Mesh(
     new T.PlaneGeometry(w, h),
@@ -374,6 +397,7 @@ for (const s of [-1, 1]) {
   }
 }
 // Batch static geometry by material.
+const originals: T.Mesh[] = [];
 const batches = new Map<number, T.BufferGeometry[]>();
 fixed.updateMatrixWorld(true);
 fixed.traverse((o) => {
@@ -383,10 +407,13 @@ fixed.traverse((o) => {
   if (!batches.has(key)) batches.set(key, []);
   const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
   batches.get(key)!.push(g.index ? g.toNonIndexed() : g);
-  o.visible = false;
+  originals.push(o);
 });
+for (const o of originals) o.removeFromParent();
+originals.length = 0;
 for (const [key, list] of batches)
   mesh(scene, mergeGeometries(list), key % 16777216, 0, 0, 0, key >= 16777216);
+batches.clear();
 export const hero = group(scene);
 function suit(
   p: T.Object3D,
