@@ -86,6 +86,17 @@ export async function runAtlas(
     await press("q");
     await p.mouse.up({ button: "right" });
   };
+  const checkpoint = async (cp) => {
+    await press("Escape");
+    await p.locator("#cpRestart").click({ force: true });
+    await p.waitForFunction(() => document.pointerLockElement, null, {
+      polling: 50,
+    });
+    await run(5);
+    await check(
+      (s) => s.cp === cp && s.hp === 100 && s.cells === 2 && s.f === cp - 1,
+    );
+  };
   await shot("Start");
   if (process.env.ROCK) {
     await z(16);
@@ -130,7 +141,8 @@ export async function runAtlas(
   await punch();
   await run(182);
   await check((s) => s.mode === "entry");
-  await press("1", 40);
+  if (process.env.CHECKPOINT) await checkpoint(1);
+  else await press("1", 40);
   await turn(0.09);
   await x(0);
   await shot("Ramp");
@@ -167,6 +179,7 @@ export async function runAtlas(
   await x(0);
   await z(7.65);
   await check((s) => s.mode === "shrink");
+  if (process.env.CHECKPOINT) await checkpoint(2);
   await press("2", 40);
   await z(11.7);
   await run(880);
@@ -177,6 +190,7 @@ export async function runAtlas(
   await turn(0.1);
   await run(1020);
   await check((s) => s.mode === "core");
+  console.log("core left", (await state()).left);
   await press("3", 45);
   await z(8.5);
   await x(-1.5);
@@ -184,10 +198,12 @@ export async function runAtlas(
   await punch();
   await check((s) => s.mode === "won");
   console.log("Atlas win", await state());
-  await run(400);
-  await shot("Win");
-  await run(400);
-  await shot("Dock");
+  if (!process.env.SKIP) {
+    await run(400);
+    await shot("Win");
+    await run(400);
+    await shot("Dock");
+  }
   assert.equal(await p.evaluate(() => g.cores.completed.size), 5);
   assert.equal(await p.evaluate(() => g.cores.repaired), 3);
   assert.equal(await p.evaluate(() => g.cores.earned.size), 1);

@@ -122,6 +122,7 @@ pulse.material.transparent = true;
 const trail = [1, 2, 3].map(() =>
   mesh(scene, new T.TorusGeometry(1.19, 0.018, 8, 36), cyan, 0, 0, 0, true),
 );
+import { graphics } from "./look.ts";
 export function challenge(g: Game, r: Range, selected: boolean) {
   crate.visible = !g.mission;
   crate.scale.setScalar(g.crate[3]);
@@ -157,7 +158,11 @@ export function challenge(g: Game, r: Range, selected: boolean) {
   rim.rotation.z = g.time * 0.25;
   halo.visible = blocked.visible = false;
   if (stone && g.form === 1 && !g.shift) {
-    const marker = r.clearSpace(g, stone.p) ? halo : blocked;
+    const marker =
+      r.clearSpace(g, stone.p) &&
+      (!g.mission?.iron || (stone.through && r.cells))
+        ? halo
+        : blocked;
     marker.visible = true;
     marker.position.copy(stone.p);
     marker.quaternion.copy(cam.quaternion);
@@ -165,14 +170,14 @@ export function challenge(g: Game, r: Range, selected: boolean) {
       Math.max(1, cam.position.distanceTo(stone.p) * 0.103),
     );
   }
-  pulse.visible = r.pulseAge < 0.36;
+  pulse.visible = r.pulseAge < (graphics.reduced ? 0.12 : 0.36);
   pulse.position.copy(r.pulse);
   pulse.quaternion.copy(cam.quaternion);
   pulse.scale.setScalar(1.2 + r.pulseAge * 6);
   pulse.material.opacity = 1 - r.pulseAge / 0.36;
   const big = r.stones.find((s) => s.r > 1);
   trail.forEach((m, i) => {
-    m.visible = !!big;
+    m.visible = !!big && !graphics.reduced && graphics.level > 0;
     if (big) {
       m.position.copy(big.p).addScaledVector(big.v, -0.012 * (i + 1));
       m.quaternion.copy(cam.quaternion);

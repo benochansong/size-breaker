@@ -86,6 +86,18 @@ const gates = beams.map((x) => {
       );
     return a;
   });
+  for (let j = -3; j <= 3; j++)
+    box(
+      icons[0],
+      0xff4d34,
+      0,
+      0.107,
+      j * 0.075,
+      0.009,
+      0.207,
+      0.012,
+      true,
+    ).rotation.x = 0.29;
   return { wall, icons };
 });
 for (const x of [54.93, 53.68, 52.42]) {
@@ -146,7 +158,9 @@ export function drawDuct(g: Game, ko: boolean) {
   root.getObjectByName("RELAY")!.visible = !ko;
   gates.forEach(({ wall, icons }, i) => {
     const f = phase(t, i);
-    wall.visible = f === "laser" || (f === "warning" && Math.sin(t * 30) > 0);
+    wall.visible = f !== "go";
+    wall.material.opacity =
+      f === "warning" ? 0.16 + 0.09 * Math.sin(t * 7) : 0.38;
     wall.material.color.setHex(f === "laser" ? 0xff3345 : orange);
     icons.forEach(
       (o, j) => (o.visible = j === (f === "laser" ? 0 : f === "go" ? 1 : 2)),

@@ -1,3 +1,4 @@
+import { batch, graphics } from "./look.ts";
 import * as T from "three";
 import {
   group,
@@ -66,23 +67,34 @@ export function fortress(
   band(base, 0, 0.02, 0, 36, 0.35, yellow);
   const safety = band(base, 0, 0.03, 0, 10, 0.11, red);
   const reach = band(base, 0, 0.04, 4, 5.1, 2, cyan, 1.7);
+  const skyline = group(base);
   for (let i = 0; i < 48; i++) {
-    const o = group(base);
+    const o = group(skyline);
     o.rotation.y = (i * Math.PI) / 24;
     box(o, ink, 0, 0.26, 36, 4.6, 0.52, 0.6);
     box(o, i % 3 ? white : orange, 0, 0.56, 36, 2.9, 0.09, 0.15, true);
     box(o, navy, 0, 0.007, 26, 0.032, 0.01, 18);
     box(o, white, 0, 0.018, 32, 0.21, 0.015, 1.6, true);
   }
+  for (const o of [...skyline.children]) {
+    o.updateMatrix();
+    for (const child of [...o.children]) {
+      child.applyMatrix4(o.matrix);
+      skyline.add(child);
+    }
+    skyline.remove(o);
+  }
   for (let i = 0; i < 21; i++) {
     const x = (i - 10) * 5,
       h = 6 + ((i * 17) % 24);
-    box(base, steel, x, h / 2 - 3, -70, 4.6, h, 6);
+    box(skyline, steel, x, h / 2 - 3, -70, 4.6, h, 6);
     for (let j = 1; j < h - 3; j += 3)
-      box(base, i % 3 ? white : yellow, x, j, -66.9, 3.9, 0.24, 0.2, true);
+      box(skyline, i % 3 ? white : yellow, x, j, -66.9, 3.9, 0.24, 0.2, true);
   }
+  batch(skyline);
   const districts = [1, 2, 3].map((n) => {
     const o = city(base, n);
+    batch(o);
     o.position.set((n - 2) * 17, 0, -48);
     o.scale.setScalar(1.5);
     return o;
@@ -107,6 +119,7 @@ export function fortress(
           0.05,
           true,
         ).rotation.z = -0.35;
+    batch(o);
   });
   const padsView = pads.map(([x, z], i) => {
     const o = group(base, x, 0, z);
@@ -157,6 +170,22 @@ export function fortress(
     box(panel, steel, s * 1.73, 0, 0.41, 0.39, 5, 0.16);
     box(panel, orange, 0, -1.72, 0.41, 3.36, 0.49, 0.15, true);
     label(panel, s < 0 ? "0" : "7", 0, 0.45, 0.41, 2.7, 3.1, "#162331");
+    for (const j of [-1, 1]) {
+      for (const k of [-1, 1])
+        mesh(
+          panel,
+          new T.CylinderGeometry(0.108, 0.11, 0.085, 6),
+          steel,
+          k * 1.45,
+          j * 2.14,
+          0.4,
+        ).rotation.x = Math.PI / 2;
+      box(panel, ink, j * 1.85, 0, 0.4, 0.06, 5, 0.11);
+    }
+    for (let j = -3; j <= 3; j++)
+      box(panel, ink, j * 0.45, -1.72, 0.5, 0.155, 0.49, 0.05).rotation.z =
+        -0.46;
+    batch(panel);
     return panel;
   });
   const legs = [-1, 1].map((s) => {
@@ -303,6 +332,87 @@ export function fortress(
       true,
     ),
   );
+  const reverse = Array.from({ length: 7 }, (_, i) =>
+    mesh(
+      gun,
+      new T.TorusGeometry(1.275, 0.056, 6, 28),
+      orange,
+      0,
+      0,
+      i * 0.43 - 1.28,
+      true,
+    ),
+  );
+  const landing = Array.from({ length: 6 }, (_, i) =>
+    box(
+      deck,
+      cyan,
+      0,
+      0.038 + i * 0.047,
+      6.79 - i * 0.435,
+      0.28,
+      0.017,
+      0.044,
+      true,
+    ),
+  );
+  const grille = group(deck);
+  for (const s of [-1, 1])
+    for (let i = 0; i < 25; i++) {
+      const x = s * (0.13 + i * 0.14);
+      box(grille, steel, x, 0.4, -0.877, 0.024, 0.19, 0.032);
+      if (Math.abs(x) > 0.8)
+        box(grille, steel, x, 0.4, 0.74, 0.019, 0.19, 0.026);
+      box(grille, ink, x, 0.302, 0, 0.017, 0.005, 1.44);
+      box(
+        grille,
+        i % 3 ? steel : orange,
+        x,
+        0.31,
+        -0.64,
+        0.082,
+        0.008,
+        0.033,
+        true,
+      );
+    }
+
+  const stripes = group(deck);
+  for (let i = 0; i < 12; i++)
+    box(
+      stripes,
+      0xff8834,
+      -1.65,
+      0.4,
+      -0.81 + i * 0.14,
+      0.014,
+      0.19,
+      0.024,
+      true,
+    ).rotation.x = 0.46;
+
+  batch(grille);
+  batch(stripes);
+  const warning = label(deck, "X", -1.625, 0.409, 0, 0.125, 0.125);
+  warning.rotation.y = Math.PI / 2;
+  const danger = group(base, 5, 0.067, 0);
+  for (const side of [-1, 1])
+    box(danger, red, 0, 0, 0, 0.26, 0.02, 7, true).rotation.y = side * 0.79;
+  for (let i = 0; i < 24; i++) {
+    const a = (i * Math.PI) / 12;
+    box(
+      danger,
+      red,
+      5.3 * Math.sin(a),
+      0,
+      5.3 * Math.cos(a),
+      0.24,
+      0.018,
+      0.94,
+      true,
+    ).rotation.y = a + 0.4;
+  }
+  batch(danger);
   const shield = box(body, steel, 0, 8.5, 4.9, 6, 5, 0.4);
   let end = 0;
 
@@ -347,13 +457,13 @@ export function fortress(
     trunk.position.set(0, y + 1.49, z - 0.8);
     trunk.rotation.x = 0.26 * a.bend;
     core.position.set(0, y, z + 2.44);
-    heart.rotation.y = g.time * 1.6;
+    heart.rotation.y = graphics.reduced ? 0 : g.time * 1.6;
     heart.visible = !win && !a.plates;
     sensor.material.color.setHex(win ? ink : red);
     shield.visible = a.mode === "shield";
     panels.forEach((p, i) => {
       p.visible = i < a.plates;
-      p.children[0].visible = true;
+      p.rotation.z = a.plates === 1 ? 0.062 : 0;
     });
     rings.forEach((m, i) => {
       m.visible = windowRings[i].visible = !a.seals[i];
@@ -361,6 +471,25 @@ export function fortress(
     pin.visible = a.mode === "fight";
     pin.position.y = a.pin[1] + 1.3;
     const firing = a.move === "charge";
+    const back = a.mode === "kneel" && a.methods.at(-1) === "q";
+    reverse.forEach((o, i) => {
+      o.visible = firing || back;
+      o.material.color.setHex(
+        Math.abs(i - (back ? 6 - a.age * 6 : (2.4 - a.left) * 2.9)) < 1.2
+          ? back
+            ? cyan
+            : yellow
+          : ink,
+      );
+    });
+    landing.forEach((o, i) => (o.visible = a.tunnel || a.fold > i / 6));
+    danger.visible = a.move === "stomp";
+    warning.visible = stripes.visible = a.mode === "inside" && a.laser !== "go";
+    locks.forEach((o, i) => {
+      o.rotation.z = a.seals[i] ? Math.PI / 4 : 0;
+      o.scale.y = a.seals[i] ? 0.055 : 0.14;
+    });
+
     const aim = a.aim.clone();
     aim.x -= 400;
     gun.position.set(-6, (a.cannon[1] + a.cannon[4] / 2) / a.scale, 6);
@@ -402,7 +531,8 @@ export function fortress(
       ball.position.copy(a.shot.p);
       ball.position.x -= 400;
     }
-    deck.visible = a.tunnel;
+    deck.visible = a.tunnel || a.mode === "open";
+    deck.scale.z = a.tunnel ? 1 : Math.max(0.001, a.fold);
     valve.visible = a.mode === "inside";
     entry.visible = a.mode === "entry";
     safe.visible = a.mode === "exit";

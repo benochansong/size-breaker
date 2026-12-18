@@ -1,3 +1,4 @@
+import { graphics, batch, lightStage } from "./look.ts";
 import * as T from "three";
 import { fistAngle } from "./atlas.ts";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -46,7 +47,12 @@ export function mesh(
     geo,
     lit
       ? new T.MeshBasicMaterial({ color: c })
-      : new T.MeshStandardMaterial({ color: c, roughness: 0.72 }),
+      : new T.MeshStandardMaterial({
+          color: c,
+          roughness:
+            c === steel ? 0.39 : c === ink ? 0.84 : c === white ? 0.46 : 0.68,
+          metalness: c === steel ? 0.48 : c === orange ? 0.25 : 0.04,
+        }),
   );
   m.position.set(x, y, z);
   m.castShadow = !lit;
@@ -105,16 +111,24 @@ export const sky = new T.Mesh(
     side: T.BackSide,
     vertexShader:
       "varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader: `varying vec3 v;void main(){
-vec3 n=normalize(v);float d=distance(n,normalize(vec3(-.09,.947,-1.)));
-vec3 col=mix(vec3(1.,.36,.115),vec3(.055,.17,.37),smoothstep(.16,.86,n.y));
+    uniforms: {
+      horizon: { value: new T.Color(0xffad74) },
+      source: { value: new V(0, 1, 0) },
+    },
+    fragmentShader: `varying vec3 v;uniform vec3 horizon;uniform vec3 source;void main(){
+vec3 n=normalize(v);float d=distance(n,source);
+vec3 col=mix(horizon,vec3(.055,.17,.37),smoothstep(.16,.86,n.y));
 col+=vec3(1.,.48,.2)*.06/(d+.03)+vec3(1.,.8,.6)*(1.-smoothstep(.052,.055,d));
 gl_FragColor=vec4(col,1.);
+#include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
   }),
 );
-scene.add(sky, new T.HemisphereLight(0xfff2ed, 0x8ca5cd, 1.65));
+scene.add(sky, new T.HemisphereLight(0xfff7ed, 0xd0defd, 2.04));
+const fill = new T.DirectionalLight(0xb4ddff, 0.59);
+fill.position.set(-3, 2, 6);
+scene.add(fill);
 const sun = new T.DirectionalLight(0xffcc96, 2.5);
 sun.position.set(30, 39, -22);
 sun.castShadow = true;
@@ -222,23 +236,6 @@ for (const [x, , z, w, h] of cargo)
         box(fixed, ink, x, y + j * 1.46, z + k * 1.54, 8, 0.1, 0.1);
     }
   }
-const truck = group(fixed, 15, 0, 6);
-box(truck, orange, 0, 0.72, 0.3, 1.9, 0.94, 2.45);
-for (const s of [-1, 1]) {
-  for (const z of [-0.5, 1.1])
-    mesh(
-      truck,
-      new T.CylinderGeometry(0.43, 0.43, 0.32, 16),
-      ink,
-      0.85 * s,
-      0.43,
-      z,
-    ).rotation.z = 1.57;
-  box(truck, ink, 0.72 * s, 1.35, -1, 0.16, 2.7, 0.16);
-  box(truck, ink, 0.72 * s, 0.09, -1.5, 0.16, 0.14, 1);
-  box(truck, ink, 0.72 * s, 1.8, 1, 0.1, 1.8, 0.1);
-}
-box(truck, orange, 0, 2.7, 0, 1.8, 0.17, 2.3);
 for (let i = 0; i < 6; i++) {
   mesh(
     fixed,
@@ -309,7 +306,14 @@ for (const s of [-1, 1]) {
   const side = group(gate);
   side.rotation.y = s === 1 ? 0 : Math.PI;
   for (let i = 0; i < 10; i++) {
-    box(side, 0x273d50, i * 1.2 - 5.4, 7, 0.49, 1.17, 13.98, 1);
+    mesh(
+      side,
+      new T.BoxGeometry(1.17, 13.98, 1, 1, 8, 1),
+      0x273d50,
+      i * 1.2 - 5.4,
+      7,
+      0.49,
+    );
     for (const y of [1, 3.3, 11.5, 13.25]) {
       box(side, ink, i * 1.2 - 5.4, y, 1.05, 1.19, 0.47, 0.24);
       mesh(
@@ -327,6 +331,23 @@ for (const s of [-1, 1]) {
       -0.46;
   label(side, "07", 0, 7.8, 1.06, 12, 8.5);
   box(side, 0xff7538, 0, 12.36, 1.22, 9, 0.08, 0.04, true);
+  batch(side);
+  for (const m of side.children) {
+    if (!(m instanceof T.Mesh) || m.geometry === cube || m.material.map)
+      continue;
+    const position = m.geometry.attributes.position;
+    const bent = position.clone();
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i) + m.position.x,
+        y = position.getY(i) + m.position.y;
+      bent.setZ(
+        i,
+        position.getZ(i) - 0.32 * Math.max(0, 1 - Math.hypot(x, y - 7) * 0.17),
+      );
+    }
+    m.geometry.morphAttributes.position = [bent];
+    m.updateMorphTargets();
+  }
   const lock = group(shield, 0, 3.36, s * 1.32);
   box(lock, ink, 0, 0, 0, 2, 2, 0.1);
   box(lock, orange, 0, -0.18, 0, 0.91, 0.7, 0.18, true);
@@ -452,7 +473,7 @@ function combatRing(inner: number, color: number) {
   band.material.depthWrite = false;
   return band;
 }
-const marker = combatRing(0.988, cyan),
+export const marker = combatRing(0.988, cyan),
   wave = combatRing(0.958, orange);
 const dust = Array.from({ length: 26 }, (_, i) => {
   const m = mesh(
@@ -496,7 +517,7 @@ function combatPose(g: Game) {
   });
   echoes.forEach((m, i) => {
     const at = c.trail[i * 3 + 1];
-    m.visible = dash && !!at;
+    m.visible = dash && !!at && !graphics.reduced && graphics.level > 0;
     if (m.visible) {
       m.position.copy(at);
       m.rotation.copy(hero.rotation);
@@ -517,7 +538,11 @@ function combatPose(g: Game) {
     );
   }
   dust.forEach((m, i) => {
-    m.visible = active && t >= 0 && t < 0.53;
+    m.visible =
+      active &&
+      t >= 0 &&
+      t < 0.53 &&
+      i < (graphics.reduced ? 4 : graphics.level ? 26 : 9);
     if (!m.visible) return;
     const a = i * 2.4,
       d = 1.55 + t * (9 + (i % 5));
@@ -591,16 +616,28 @@ export function camera(g: Game, aim = 0) {
 export function renderWorld(g: Game, menu: boolean, aim = 0) {
   const dx = g.mission ? 400 : g.patrol.district ? 54 : 0,
     dz = g.mission ? g.z : g.patrol.district ? -25 : 0;
-  sun.position.set(30 + dx, 39, -22 + dz);
-  sun.target.position.set(dx, 0, dz);
-  sun.target.updateMatrixWorld();
+  const ending = g.stage === 3 && !!g.mission?.atlas;
+  lightStage(
+    g.mission?.id ?? "gate_07",
+    renderer,
+    scene,
+    sun,
+    sky.material,
+    ending ? 0 : dx,
+    ending ? 0 : dz,
+  );
   const h = g.body.h;
   hero.position.set(g.x, g.y, g.z);
   hero.scale.setScalar(h / 1.8);
   hero.rotation.y = g.face;
   shadow.visible = true;
-  shadow.position.set(g.x, 0.002, g.z);
+  shadow.position.set(
+    g.x,
+    (g.mission?.atlas?.floor(g.x, g.z) ?? 0) + (g.form === 0 ? 0.0005 : 0.002),
+    g.z,
+  );
   shadow.scale.setScalar(h * 0.28);
+  shadow.material.opacity = g.form === 0 ? 0.64 : 0.43;
   const run = g.moving ? Math.sin(g.stride) * 0.65 : 0;
   for (let i = 0; i < 2; i++) {
     legs[i].rotation.x = g.y ? (i ? 0.54 : -0.45) : i ? run : -run;
@@ -613,6 +650,11 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
   gate.visible = g.stage < 2;
   shield.visible = g.stage === 0;
   cracks.visible = g.hits === 1;
+  for (const leaf of gate.children)
+    if (leaf !== cracks && leaf !== shield)
+      for (const o of leaf.children)
+        if (o instanceof T.Mesh && o.morphTargetInfluences)
+          o.morphTargetInfluences[0] = g.hits === 1 ? 1 : 0;
   screen.material.color.setHex(g.stage ? orange : cyan);
   pad.material.color.setHex(g.stage >= 2 ? cyan : steel);
   camera(g, aim);
@@ -625,6 +667,10 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
       (f) => f.phase === "warn" || f.phase === "fall",
     );
   const fade =
+    (!g.mission &&
+      g.form === 1 &&
+      Math.hypot(g.x - 15, g.z - 6) < 5 &&
+      Math.abs(Math.atan2(15 - g.x, g.z - 6) + g.yaw) < 0.22) ||
     (!!g.mission?.atlas && g.stage !== 3 && (g.form === 2 || aim > 0.1)) ||
     (!!g.mission &&
       (aim > 0.05 ||

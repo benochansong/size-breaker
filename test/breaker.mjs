@@ -99,11 +99,16 @@ export async function runCombo({ p, run, press, walk, click, read, punch }) {
     await aim();
     await press("Shift", 8);
     await press("Escape");
+    await p.waitForFunction(() => !document.pointerLockElement, null, {
+      polling: 50,
+    });
     const stopped = await inspect();
     await run(280);
     assert.deepEqual(await inspect(), stopped);
     await click();
     await press("Space", 16);
+    const jump = await inspect();
+    assert.ok(jump.y > 0, JSON.stringify(jump));
     await press("3", 18);
     await p.mouse.down();
     await p.mouse.up();

@@ -131,17 +131,19 @@ const cuffs = arms.flatMap((a) =>
     return o;
   }),
 );
+import { trimWave } from "./effects.ts";
 export function burstHud(g: Game, ko: boolean) {
   const p = g.patrol,
     b = p.burst,
     prep = !!b.until,
     age = p.time - b.flash;
   const room = prep && g.fits(g.x, g.y, g.z, forms[2]);
-  ripple.visible = p.active && (prep || age < 0.42);
+  ripple.visible = p.active && age >= 0 && age < 0.42 && b.used;
   ripple.position.copy(
     prep ? new V(g.x, g.y + 0.025, g.z) : b.origin.clone().setY(0.04),
   );
   ripple.scale.setScalar(prep ? 7 : (7 * age) / 0.42);
+  if (ripple.visible) trimWave(ripple, g, ripple.scale.x);
   ripple.material.color.setHex(prep && !room ? 0xff6045 : cyan);
   for (const o of cuffs) {
     o.visible = prep;

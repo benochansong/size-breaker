@@ -1,4 +1,5 @@
 import { fortress } from "./fortress.ts";
+import { graphics, batch } from "./look.ts";
 import * as T from "three";
 import {
   scene,
@@ -26,6 +27,12 @@ type G = T.Group;
 const block = (root: G, c: number, [x, y, z, w, h, d]: number[], lit = false) =>
   box(root, c, x, y + h / 2, z, w, h, d, lit);
 function glass(m: ReturnType<typeof box>, opacity = 0.22) {
+  m.renderOrder = 1;
+  if (m.material instanceof T.MeshStandardMaterial) {
+    m.material.roughness = 0.15;
+    m.material.metalness = 0.18;
+    m.material.color.setHex(0x75cee0);
+  }
   m.material.transparent = true;
   m.material.opacity = opacity;
   m.material.depthWrite = false;
@@ -131,9 +138,9 @@ function panorama(root: G, g: Game) {
 function build(root: G, g: Game, m: Mission) {
   const accent = m.lab ? cyan : m.iron ? orange : blue;
   const floor = (z: number, w: number, d: number) => {
-    box(
+    const deck = box(
       root,
-      m.lab ? 0x98b8c4 : m.iron ? 0x344454 : 0x445566,
+      m.lab ? 0xc8dde2 : m.iron ? 0x344454 : 0x445566,
       X,
       -0.35,
       z,
@@ -141,6 +148,10 @@ function build(root: G, g: Game, m: Mission) {
       0.7,
       d,
     );
+    if (deck.material instanceof T.MeshStandardMaterial) {
+      deck.material.roughness = m.lab ? 0.24 : 0.6;
+      deck.material.metalness = m.lab ? 0.13 : 0.33;
+    }
     for (let i = -w / 2 + 1; i < w / 2; i += 3)
       box(root, steel, X + i, 0.001, z, 0.022, 0.002, d);
     for (let i = -d / 2 + 1; i < d / 2; i += 3)
@@ -260,13 +271,36 @@ function build(root: G, g: Game, m: Mission) {
     }
     const beams = [0, 1, 2].map((i) => {
       const { y, z } = m.beam(g, i);
-      const beam = box(root, cyan, X, y, z, 1, 0.044, 0.044, true);
+      const beam = box(root, 0xb0fffa, X, y, z, 1, 0.051, 0.051, true);
+      const glow = box(beam, cyan, 0, 0, 0, 1, 3.2, 3.2, true);
+      glass(glow, 0.18);
+      glow.renderOrder = 2;
+      const spot = mesh(
+        beam,
+        new T.SphereGeometry(0.11, 12, 8),
+        cyan,
+        0.5,
+        0,
+        0,
+        true,
+      );
+      spot.scale.set(1, 20, 20);
       const led = box(root, cyan, X + 6.69, y, z, 0.1, 0.33, 0.46, true);
-      if (i)
-        label(root, i === 1 ? "A ●" : "B ○", X + 7, y, z + 0.4, 1.22, 0.41);
+      if (i) {
+        box(root, ink, X + 7, y, z + 0.4, 1.61, 0.7, 0.045);
+        label(
+          root,
+          i === 1 ? "A ●" : "B ○",
+          X + 7,
+          y,
+          z + 0.43,
+          1.39,
+          0.51,
+        ).renderOrder = 3;
+      }
       for (const s of [-1, 1])
         box(root, 0x158c99, X + 3.5 * s, 0.011, z + 0.47, 7, 0.018, 0.04, true);
-      return { beam, led };
+      return { beam, led, glow, spot };
     });
     const pulses = Array.from({ length: 10 }, () =>
       box(root, cyan, 0, 0.024, 0, 0.24, 0.012, 0.08, true),
@@ -277,10 +311,13 @@ function build(root: G, g: Game, m: Mission) {
       first.visible = true;
       first.position.set(idle[0], idle[1], idle[2]);
       first.scale.setScalar(idle[3]);
-      beams.forEach(({ beam, led }, i) => {
+      beams.forEach(({ beam, led, glow, spot }, i) => {
         const { end } = m.beam(g, i);
         beam.position.x = (X - 7 + end) / 2;
         beam.scale.x = end - X + 7;
+        glow.visible = graphics.level > 0 && !graphics.reduced;
+        spot.visible = m.blocked(g, i);
+        spot.scale.x = 0.16 / beam.scale.x;
         led.material.color.setHex(m.blocked(g, i) ? ink : cyan);
       });
       pulses.forEach((o, i) =>
@@ -314,6 +351,30 @@ function build(root: G, g: Game, m: Mission) {
         );
       }
     }
+    const heat = group(root);
+    for (const s of [-1, 1])
+      for (let i = 0; i < 8; i++) {
+        const strip = box(
+          heat,
+          0xffcf80,
+          X + s * (18 + i * 0.49),
+          8,
+          5,
+          0.095,
+          3,
+          0.08,
+          true,
+        );
+        glass(strip, 0.22);
+      }
+    update.push((g) => {
+      heat.visible = graphics.level === 2 && !graphics.reduced;
+      if (heat.visible)
+        heat.children.forEach((o, i) => {
+          o.rotation.z = Math.sin(i + g.time * 3) * 0.09;
+          o.position.y = 8 + Math.sin(g.time * 2 + i) * 0.5;
+        });
+    });
     const plate = m.plate.map((b) => block(root, 0x485462, b));
     for (const slab of plate.slice(0, 2)) {
       for (let j = 0; j < 6; j++) {
@@ -333,6 +394,7 @@ function build(root: G, g: Game, m: Mission) {
       for (const side of [-1, 1])
         box(slab, 0x758394, side * 0.37, 0, 0.52, 0.035, 0.99, 0.18);
     }
+    for (const slab of plate) batch(slab);
     for (let j = -4; j <= 4; j++)
       box(
         root,
@@ -403,14 +465,15 @@ function build(root: G, g: Game, m: Mission) {
       truck.rotation.x = -m.truck.v.y * 0.05;
     });
   } else {
+    const skyline = group(root);
     for (let i = 0; i < 30; i++) {
       const x = X + (i % 2 ? 1 : -1) * (24 + (i % 4) * 5),
         z = 24 - i * 3,
         h = 30 + ((i * 17) % 47);
-      box(root, 0x2b405e, x, h / 2 - 55, z, 7, h, 7);
+      box(skyline, 0x2b405e, x, h / 2 - 55, z, 7, h, 7);
       for (let j = 2; j < h; j += 5)
         box(
-          root,
+          skyline,
           j % 2 ? 0xffb052 : 0x63a7d0,
           x,
           j - 55,
@@ -421,6 +484,21 @@ function build(root: G, g: Game, m: Mission) {
           true,
         );
     }
+    for (let j = 0; j < 28; j++) {
+      const h = 15 + ((j * 31) % 44);
+      box(skyline, 0x596684, X + j * 4 - 56, h / 2 - 28, -71, 3.9, h, 4);
+    }
+    for (const s of [-1, 1])
+      for (let j = 0; j < 38; j++) {
+        const z = 4.4 - j * 0.35;
+        box(skyline, steel, X + s * 0.395, 0.023, z, 0.08, 0.023, 0.044);
+        box(skyline, ink, X, 0.003, z, 0.83, 0.006, 0.009);
+      }
+    for (const z of [0, -4.5]) {
+      box(skyline, 0xffb543, X + 0.6, 0.01, z, 0.33, 0.009, 0.9, true);
+      label(root, "→", X + 0.28, 0.02, z, 0.16, 0.12).rotation.x = -Math.PI / 2;
+    }
+    batch(skyline);
     for (const z of [-8, 4]) {
       box(root, ink, X, -25, z + (z > 0 ? 6 : -6), 36, 49, 12);
       for (let i = 0; i < 16; i++)
@@ -444,7 +522,7 @@ function build(root: G, g: Game, m: Mission) {
     box(root, steel, X, -0.09, -2, 0.84, 0.18, 12);
     for (const s of [-1, 1])
       glass(box(root, cyan, X + s * 0.66, -0.09, -2, 0.48, 0.18, 12), 0.38);
-    const cable = box(root, cyan, X, 0.001, -2, 0.05, 0.002, 14, true);
+    const cable = box(root, cyan, X, 0.007, -2, 0.025, 0.002, 14, true);
     const door = block(root, orange, pipeGate, true);
     const shutters = box(root, orange, X, 2, -19.8, 36, 4, 0.15);
     for (const i of [-1, 1]) {

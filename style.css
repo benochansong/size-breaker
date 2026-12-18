@@ -528,3 +528,19 @@ main.short h1 {
   border: 1px solid #75beb9;
   margin-top: 2vh;
 }
+#glove.charged {
+  outline: 2px solid #60ffe6;
+  color: white;
+  background: #104449;
+}
+aside {
+  display: flex;
+  gap: 0.25em;
+  flex-wrap: wrap;
+  justify-content: end;
+  max-width: 58vw;
+}
+aside button {
+  opacity: 0.95;
+  font-size: 0.94em;
+}

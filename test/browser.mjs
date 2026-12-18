@@ -7,6 +7,10 @@ const b = await chromium.launch({
 try {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
+  p.on("console", (msg) => {
+    if (msg.text().startsWith("VFX") || msg.type() === "error")
+      errors.push(msg.text());
+  });
   p.on("pageerror", (e) => {
     console.log(e.message);
     errors.push(e.message);
@@ -71,6 +75,13 @@ try {
   };
   const read = () => p.locator("body").innerText();
   await run(1);
+  if (process.env.PRESET) {
+    const [tier, reduce] = process.env.PRESET.split("+");
+    for (let i = 0; i < { low: 2, medium: 0, high: 1 }[tier]; i++)
+      await p.locator("#quality").click({ force: true });
+    if (reduce) await p.locator("#reduced").click({ force: true });
+    await run(1);
+  }
   if (process.env.ATLAS) {
     await p.evaluate(() =>
       localStorage.setItem(

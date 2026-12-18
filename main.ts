@@ -1,3 +1,6 @@
+import { liftDetail } from "./forklift.ts";
+import { signal, paintEffects, blocked } from "./effects.ts";
+import { graphics, quality } from "./look.ts";
 import { drawDuct } from "./duct.ts";
 import { phase, strong } from "./grid.ts";
 import { drawDistrict } from "./street.ts";
@@ -44,6 +47,19 @@ let rewardTime = 0,
   rewards: string[] = [],
   unlockNotice = false;
 const $ = (id: string) => document.getElementById(id)!;
+const initial = quality.findIndex((q) => q === setting("graphics"));
+graphics.level = initial < 0 ? 1 : initial;
+graphics.reduced = setting("reduced") === "on";
+$("quality").onclick = () => {
+  graphics.level = (graphics.level + 1) % 3;
+  setting("graphics", quality[graphics.level]);
+  show();
+};
+$("reduced").onclick = () => {
+  graphics.reduced = !graphics.reduced;
+  setting("reduced", graphics.reduced ? "on" : "off");
+  show();
+};
 const canvas = renderer.domElement,
   menu = document.querySelector("main")!;
 let range = new Range(),
@@ -344,12 +360,13 @@ function tone(
   o.stop(now + duration);
   return o;
 }
-const parts = Array.from({ length: 54 }, (_, i) => ({
+const parts = Array.from({ length: 12 }, (_, i) => ({
   m: box(scene, i < 12 ? steel : 0xe1ba90, 0, 0, 0, 1, 1, 1),
   v: new T.Vector3(),
   life: 0,
 }));
 function fx(e: string) {
+  signal(g, range, e);
   if (e === "charge") tone(780, 0.55);
   if (e === "stomp") tone(75, 0.65);
   if (e === "sweep") tone(290, 0.32);
@@ -410,25 +427,15 @@ function fx(e: string) {
   if (e === "break" || e === "step") {
     tone(e === "step" ? 82 : 98, 0.65, 0.55, "triangle");
     parts.forEach(({ m, v }, i) => {
-      if (e === "step" && i < 42) return;
-      const panel = i < 12;
-      m.position.set(
-        e === "step"
-          ? g.x
-          : panel
-            ? ((i % 4) - 1.5) * 3
-            : Math.random() * 12 - 6,
-        e === "step" ? 0.1 : panel ? Math.floor(i / 4) * 4.6 + 2.3 : 1,
-        e === "step" ? g.z : 0,
-      );
-      m.scale.setScalar(0.1 + Math.random() * 0.55);
-      if (panel) m.scale.set(2.97, 4.55, 0.52);
+      if (e === "step") return;
+      m.position.set(((i % 4) - 1.5) * 3, Math.floor(i / 4) * 4.6 + 2.3, 0);
+      m.scale.set(2.97, 4.55, 0.52);
       v.set(
         (Math.random() - 0.5) * 10,
         Math.random() * 6,
         (Math.random() - 0.5) * 14,
       );
-      parts[i].life = panel ? 1.4 : 0.55;
+      parts[i].life = 1.4;
       m.rotation.set(0, 0, 0);
     });
   }
@@ -462,6 +469,12 @@ function lab() {
 }
 $("labOpen").onclick = lab;
 function show() {
+  $("quality").textContent =
+    (ko ? "그래픽　" : "Graphics　") +
+    (ko ? ["낮음", "보통", "높음"] : ["Low", "Medium", "High"])[graphics.level];
+  $("reduced").textContent = ko
+    ? "효과 줄이기 " + (graphics.reduced ? "켜짐" : "꺼짐")
+    : "Reduced Effects " + (graphics.reduced ? "ON" : "OFF");
   $("labOpen").textContent = ko ? "⬡ 코어 연구실" : "⬡ Core Lab";
   const end = mode === "win",
     title = mode === "title";
@@ -829,6 +842,13 @@ window.onkeydown = (e) => {
     return;
   }
   g.action(e.code);
+  if (
+    e.code.startsWith("Digit") &&
+    !g.shift &&
+    g.msg === "space" &&
+    g.ttl === 2
+  )
+    blocked(g);
   if (g.shift) {
     range.drop(g);
     range.cancel();
@@ -908,6 +928,7 @@ function combatHud() {
   else if (g.form !== 1 || !p.bots[0].hp) guide = "guideRetry";
   $("training").textContent = t(guide);
 }
+let effectsFailed = false;
 function frame(now: number) {
   const delta = clamp((now - prev) / 1000, 0, 0.1);
   prev = now;
@@ -974,7 +995,8 @@ function frame(now: number) {
       clear();
     }
   }
-  for (const p of parts) p.m.visible = p.life > 0;
+  let budget = 48 - g.chain.debris.filter((f) => f.life > 0).length;
+  for (const p of parts) p.m.visible = p.life > 0 && budget-- > 0;
   drawYard(g.chain);
   renderWorld(g, mode === "title", range.zoom);
   picked = training(g, range, mode === "run" ? delta : 0);
@@ -1036,7 +1058,7 @@ function frame(now: number) {
           : g.chain.progress === 3
             ? t("done")
             : t("chainGoal");
-    if (shake)
+    if (shake && !range.aiming && !range.held)
       cam.position.y +=
         Math.sin(now) *
         (g.patrol.shake +
@@ -1258,6 +1280,14 @@ function frame(now: number) {
             : " · SIZE BURST unlocked"
           : "")
       : "";
+  liftDetail(g);
+  if (!effectsFailed)
+    try {
+      paintEffects(g, range);
+    } catch (err) {
+      if (!effectsFailed) console.warn("VFX", err);
+      effectsFailed = true;
+    }
   renderer.render(scene, cam);
   requestAnimationFrame(frame);
 }

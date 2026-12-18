@@ -212,6 +212,18 @@ function zone(x: number, z: number, w: number, d: number, dir = 0) {
         true,
       ).rotation.y = -s * 0.66 * dir;
   }
+  for (const s of [-1, 1])
+    box(
+      root,
+      red,
+      0,
+      0.084,
+      0,
+      0.14,
+      0.02,
+      Math.min(w, d) * 0.88,
+      true,
+    ).rotation.y = s * 0.78;
   if (dir) {
     const fan = mesh(
       root,
@@ -229,6 +241,10 @@ function zone(x: number, z: number, w: number, d: number, dir = 0) {
   }
   return root;
 }
+import { graphics } from "./look.ts";
+const skid = model.trucks.map(() =>
+  [-1, 1].map(() => box(port, 0x252a30, 0, 0.016, 0, 0.21, 0.011, 0.1)),
+);
 const zones = [
   zone(41, -27, 8, 10),
   zone(70, -31, 1.6, 12, -1),
@@ -278,7 +294,7 @@ export function drawDistrict(g: Game) {
   port.visible = !!d;
   if (!d) return;
   const { parts, awning: a, tower: b } = d;
-  const blink = Math.sin(g.time * 19) > 0;
+  const blink = graphics.reduced || Math.sin(g.time * 5) > 0;
   pieces.forEach(({ root, stud, crack }, i) => {
     const p = parts[i];
     root.visible = !!p.hp;
@@ -309,6 +325,19 @@ export function drawDistrict(g: Game) {
   });
   trucks.forEach((o, i) => {
     const t = d.trucks[i];
+    const [x, , z] = model.trucks[i].box,
+      dx = t.box[0] - x,
+      dz = t.box[2] - z;
+    skid[i].forEach((o, k) => {
+      o.scale.z = Math.hypot(dx, dz);
+      o.visible = o.scale.z > 0.3;
+      o.rotation.y = Math.atan2(dx, dz);
+      o.position.set(
+        x + dx * 0.5 + (k ? 1 : -1) * Math.cos(o.rotation.y),
+        0.016,
+        z + dz * 0.5 - (k ? 1 : -1) * Math.sin(o.rotation.y),
+      );
+    });
     o.position.set(t.box[0], t.box[1], t.box[2]);
     o.rotation.z = t.v.y * 0.045;
   });

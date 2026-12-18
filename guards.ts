@@ -159,6 +159,7 @@ const units = [robot(), robot()];
 const bolts = Array.from({ length: 12 }, () =>
   mesh(scene, new T.SphereGeometry(0.1, 10, 8), 0xff5825, 0, 0, 0, true),
 );
+import { graphics } from "./look.ts";
 export function drawPatrol(g: Game, r: Range) {
   const p = g.patrol;
   yard.visible = true;
@@ -180,21 +181,31 @@ export function drawPatrol(g: Game, r: Range) {
     for (const w of u.wheels) w.rotation.x = b.drive / 0.23;
     const remaining = b.disabled - p.time;
     const lit = p.time < p.warmup || (remaining > 0 && remaining < 1);
-    const color = lit
-      ? Math.floor(p.time * 8) % 2
-        ? yellow
-        : ink
-      : b.fireAt
-        ? red
-        : b.state === "ALERT"
+    const color = p.circuit
+      ? steel
+      : lit
+        ? graphics.reduced || Math.floor(p.time * 3) % 2
           ? yellow
-          : b.state === "SEARCH"
-            ? 0x4baaff
-            : cyan;
+          : ink
+        : b.fireAt
+          ? red
+          : b.state === "ALERT"
+            ? yellow
+            : b.state === "SEARCH"
+              ? 0x4baaff
+              : cyan;
     u.eye.material.color.setHex(color);
     u.gun.scale.z = b.disabled ? 0.2 : 1;
     u.tip.material.color.setHex(
-      r.barrel === b ? cyan : b.disabled ? steel : b.fireAt ? white : orange,
+      p.circuit === "weapons"
+        ? ink
+        : r.barrel === b
+          ? cyan
+          : b.disabled
+            ? steel
+            : b.fireAt
+              ? white
+              : orange,
     );
     if (!p.active || p.outside || p.time < p.warmup) return;
     const origin = b.muzzle;
