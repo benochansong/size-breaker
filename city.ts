@@ -1,3 +1,4 @@
+import { fortress } from "./fortress.ts";
 import * as T from "three";
 import {
   scene,
@@ -551,7 +552,11 @@ export function drawCity(g: Game, dt: number) {
     paint = undefined;
     if (m) {
       root = group(scene);
-      paint = result ? panorama(root, g) : build(root, g, m);
+      paint = m.atlas
+        ? fortress(root, g, m.atlas, city)
+        : result
+          ? panorama(root, g)
+          : build(root, g, m);
     }
   }
   paint?.(dt);

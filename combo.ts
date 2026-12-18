@@ -227,7 +227,10 @@ export class Combo {
     const v = Math.min(move, Math.max(0, stop - 0.00001));
     const x = g.x + this.dir.x * v,
       z = g.z + this.dir.z * v;
-    if (floorAt(g, x, z) < g.y - eps) {
+    if (
+      (p.atlas && Math.hypot(x - 400, z) > 36 - r) ||
+      floorAt(g, x, z) < g.y - eps
+    ) {
       this.dashLeft = 0;
       return;
     }

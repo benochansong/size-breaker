@@ -4,6 +4,18 @@ import type { Game } from "./game.ts";
 import type { Range } from "./range.ts";
 const $ = (id: string) => document.getElementById(id)!;
 const labels: Record<string, string[]> = {
+  atlas_07: ["ATLAS-07", "움직이는 요새"],
+  finalBattle: ["Final Battle", "최종 결전"],
+  viaq: ["Barrel Q", "포신 축소"],
+  viarock: ["Boulder", "확대 바위"],
+  viaburst: ["Size Burst", "크기 폭발"],
+  uncontrolled: [
+    "Control lost · Returning to full size",
+    "제어 상실 · 원래 크기로 복귀",
+  ],
+  penalty: ["Arc hit · −3 s", "광막 접촉 · −3초"],
+  chargeOnly: ["Q during charge", "충전할 때 Q"],
+  putDown: ["E · Drop the stone", "E · 돌 내려놓기"],
   gate_07: ["GATE 07", "07번 하역장"],
   prism_lab: ["PRISM LAB", "지하 광학 연구소"],
   ironworks: ["IRONWORKS", "철강 산업단지"],
@@ -52,11 +64,15 @@ export function chooser(c: Cores, ko: boolean, select: (id: StageId) => void) {
     text("Resize optical shields", "상자 크기로 광선 제어"),
     text("Throw through moving steel", "이동 틈 통과와 공중 확대"),
     text("Cross the pipe and secure the roof", "배관 횡단과 옥상 방어선 돌파"),
+    text("Breach the moving fortress", "흉갑 파괴와 기계 내부 침투"),
   ];
   root.innerHTML =
     "<div><small>SIZE BREAKER　/　CITY RECOVERY</small><h2>" +
     text("Campaign", "캠페인") +
     "　" +
+    c.completed.size +
+    "/5　" +
+    text("City ", "도시 ") +
     c.repaired +
     '/3</h2><div class="route">' +
     stages
@@ -108,6 +124,7 @@ export function status(g: Game, r: Range, ko: boolean, selected: boolean) {
     g.time.toFixed(1) +
     " s" +
     (m.checkpoint ? "  ✓ CP" : "");
+  if (m.atlas) return bossHud(g, r, ko);
   if (!p.active) $("objective").textContent = tx(m.goal(g));
   let aim = m.stand;
   if (m.collected) aim = m.exit;
@@ -171,4 +188,116 @@ export function status(g: Game, r: Range, ko: boolean, selected: boolean) {
     (m.nearSwitch(g) || Math.hypot(g.x - m.stand[0], g.z - m.stand[2]) < 2)
   )
     $("toast").textContent = m.collected ? "" : tx(m.goal(g));
+}
+import { pads } from "./atlas.ts";
+import { strong } from "./grid.ts";
+function bossHud(g: Game, r: Range, ko: boolean) {
+  const a = g.mission!.atlas!,
+    p = g.patrol;
+  const t = (en: string, kr: string) => (ko ? kr : en);
+  const timer = Math.max(0, a.left).toFixed(1) + " s";
+  const names = {
+    fight:
+      a.move === "charge"
+        ? t("RMB + Q · Shrink the cannon", "우클릭 + Q · 포신 축소")
+        : a.move === "sweep"
+          ? t("Sweep · Duck with 1", "휘두르기 · 1로 회피")
+          : a.move === "stomp"
+            ? t("Stomp · Leave the circle", "발 구르기 · 원 밖으로 이동")
+            : t(
+                "Aim at the cannon or hit the orange pin",
+                "포신 조준 또는 주황 핀에 바위 명중",
+              ),
+    kneel: t("3 · Approach the breastplate", "3 · 흉갑 정면 접근"),
+    armor: t("TITAN · Punch the armor", "거대 주먹 · 흉갑 타격"),
+    open: t("1 · Approach the ramp", "1 · 경사로 접근"),
+    entry: t("MICRO · Enter the cyan hatch", "초소형 · 청록색 정비구 진입"),
+    inside: t("Hold E · Release both locks", "E 유지 · 잠금쇠 두 개 해제"),
+    vent: t("Coolant exhausted · Ejecting", "냉각 종료 · 안전 배출 중"),
+    exit: t("Follow the ramp out to safety", "경사로를 따라 안전 발판으로"),
+    shrink: t("2 · Follow ATLAS", "2 · 축소된 요새 추적"),
+    run: t("Follow the charging pads", "충전 패드 추적"),
+    pad: t("HUMAN · RMB + Q on the device", "일반 · 장치에 우클릭 + Q"),
+    return: a.path.length
+      ? t(
+          "Control lost · Returning to full size",
+          "제어 상실 · 원래 크기로 복귀",
+        )
+      : t("Clear the central platform", "중앙 정비대 안전선 밖으로"),
+    grow: t("3 · Approach the core", "3 · 코어 정면 접근"),
+    core: t("TITAN · Punch the exposed core", "거대 주먹 · 노출 코어 타격"),
+    shield: t("Cooling · Dodge the stomp", "방열 중 · 발 구르기 회피"),
+    won: "",
+  };
+  $("objective").textContent = names[a.mode];
+  $("clock").textContent =
+    "ATLAS-07　/　" + g.time.toFixed(1) + " s　 HP " + p.hp;
+  $("pin").hidden = true;
+  $("training").textContent =
+    t("Armor ", "흉갑 ") +
+    "◆".repeat(a.plates) +
+    "◇".repeat(2 - a.plates) +
+    "　A " +
+    (a.seals[0] ? "✓" : "○") +
+    "　B " +
+    (a.seals[1] ? "✓" : "○") +
+    "　" +
+    t("Device", "장치") +
+    (["return", "grow", "core", "shield", "won"].includes(a.mode)
+      ? " ✓"
+      : " ○") +
+    "　" +
+    t("Core", "코어") +
+    (a.mode === "core" ? " ◎" : " ◇");
+  let [x, z] =
+    a.small && a.mode !== "return"
+      ? pads[a.pad]
+      : a.mode === "fight"
+        ? [-6, 6]
+        : a.mode === "inside"
+          ? [a.seals[0] ? 3 : -3, 0]
+          : a.mode === "entry"
+            ? [0, 4]
+            : [0, 8];
+  if (a.mode === "inside" && g.z > 0.7) {
+    x = 0;
+    z = 0;
+  }
+  if (a.mode === "exit" && Math.abs(g.x - X) > 0.75) z = 0;
+  const dx = x + X - g.x,
+    dz = z - g.z;
+  const ang = Math.atan2(dx, -dz) + g.yaw;
+  const arrow = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][
+    (Math.round((ang * 4) / Math.PI) + 8) % 8
+  ];
+  const range = arrow + " " + Math.hypot(dx, dz).toFixed(1) + " m";
+  if (!r.current(g))
+    $("challenge").textContent =
+      a.mode === "inside"
+        ? a.cooling.toFixed(1) +
+          " s　 A ← " +
+          (a.laser === "go"
+            ? t("GO", "통과")
+            : a.laser === "warning"
+              ? t("WARN", "예고")
+              : t("LIVE", "차단")) +
+          "　B → " +
+          (strong(a.age) ? t("GUST", "강풍") : t("LOW", "약풍"))
+        : (a.mode === "run" || a.mode === "pad"
+            ? "0" + (a.pad + 1) + " / 03　"
+            : "") +
+          range +
+          (a.left > 0 ? "　" + timer : "");
+  if (g.ttl <= 0) {
+    if (a.selected)
+      $("toast").textContent =
+        a.mode === "fight" && a.move !== "charge"
+          ? campaignText("chargeOnly", ko)
+          : "Q　◎";
+    if (a.mode === "inside" && a.nearby(g) >= 0)
+      $("toast").textContent =
+        t("Hold E ", "E 유지 ") + Math.floor((a.hold / 0.6) * 100) + "%";
+    if (a.mode === "pad" && r.held)
+      $("toast").textContent = campaignText("putDown", ko);
+  }
 }

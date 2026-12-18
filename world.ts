@@ -1,4 +1,5 @@
 import * as T from "three";
+import { fistAngle } from "./atlas.ts";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { floorAt, tuning } from "./combo.ts";
@@ -531,7 +532,7 @@ function combatPose(g: Game) {
     m.material.opacity = 0.63 * (1 - t / 0.53);
   });
 }
-const shadow = mesh(
+export const shadow = mesh(
   scene,
   new T.CircleGeometry(1, 32),
   0x081625,
@@ -597,6 +598,7 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
   hero.position.set(g.x, g.y, g.z);
   hero.scale.setScalar(h / 1.8);
   hero.rotation.y = g.face;
+  shadow.visible = true;
   shadow.position.set(g.x, 0.002, g.z);
   shadow.scale.setScalar(h * 0.28);
   const run = g.moving ? Math.sin(g.stride) * 0.65 : 0;
@@ -606,8 +608,7 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
       ? -0.7
       : (i ? -run : run) + 0.08 + 0.055 * Math.sin(g.time * 3);
   }
-  if (g.attack)
-    arms[1].rotation.x = 1.78 * Math.sin(Math.PI * (0.5 - g.attack) * 2);
+  if (g.attack) arms[1].rotation.x = fistAngle(g.attack);
   combatPose(g);
   gate.visible = g.stage < 2;
   shield.visible = g.stage === 0;
@@ -624,6 +625,7 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
       (f) => f.phase === "warn" || f.phase === "fall",
     );
   const fade =
+    (!!g.mission?.atlas && g.stage !== 3 && (g.form === 2 || aim > 0.1)) ||
     (!!g.mission &&
       (aim > 0.05 ||
         (g.mission.iron && (!g.mission.unlocked || g.form === 2)))) ||

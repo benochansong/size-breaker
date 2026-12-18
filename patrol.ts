@@ -157,6 +157,7 @@ import { Burst } from "./burst.ts";
 export class Patrol {
   burst = new Burst();
   roof?: Game;
+  atlas?: Game;
   rooftop(g: Game) {
     this.start(g);
     this.roof = g;
@@ -182,6 +183,7 @@ export class Patrol {
   district?: District;
   cleared = false;
   get area() {
+    if (this.atlas) return [364, 436, -36, 36];
     if (this.roof) return [382, 418, -50, -20];
     return this.district ? sector : [22, 54, 1, 28];
   }
@@ -189,6 +191,7 @@ export class Patrol {
     return this.district ? 3 : 2;
   }
   contains(v: { x: number; z: number }) {
+    if (this.atlas) return Math.hypot(v.x - 400, v.z) <= 36;
     if (this.roof) return v.x >= 382 && v.x <= 418 && v.z >= -50 && v.z <= -20;
     return this.district ? atPort(v) : inside(v);
   }
@@ -245,6 +248,7 @@ export class Patrol {
     ];
   }
   get cover() {
+    if (this.atlas) return this.atlas.blocks;
     if (this.roof) return [...this.roof.mission!.fixed, this.roof.crate];
     return this.district?.cover ?? [...obstacles, this.crate];
   }
@@ -641,6 +645,13 @@ export class Patrol {
   }
   tick(g: Game, dt: number) {
     if (!this.active) return;
+    if (this.atlas) {
+      this.time += dt;
+      this.burst.update(g);
+      this.combo.advanceWave(g, dt);
+      this.shake = Math.max(0, this.shake - dt);
+      return;
+    }
     if (this.roof)
       for (const b of this.living) {
         if (!this.contains(b.pos)) {

@@ -5,6 +5,7 @@ export const stages = [
   "prism_lab",
   "ironworks",
   "skyline_link",
+  "atlas_07",
 ] as const;
 export type StageId = (typeof stages)[number];
 export const storageKey = "size-breaker.cores";
@@ -43,7 +44,7 @@ export function issue(ids: Set<string>, total: number) {
 export class Cores {
   completed = new Set<StageId>();
   get repaired() {
-    return stages.slice(1).filter((id) => this.completed.has(id)).length;
+    return stages.slice(1, 4).filter((id) => this.completed.has(id)).length;
   }
   open(id: StageId) {
     const n = stages.indexOf(id);

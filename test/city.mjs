@@ -187,14 +187,18 @@ export async function runCity({ p, press, run, walk, punch, click, read }) {
   await x(9);
   await z(-46);
   await win(3);
-  assert.equal(await p.locator("#nextStage").isVisible(), false);
+  assert.equal(await p.locator("#nextStage").isVisible(), true);
   await run(180);
   await shot("restored");
+  if (process.env.FINALE) {
+    const { runAtlas } = await import("./atlas.mjs");
+    await runAtlas({ p, run, walk, press, click, punch, read }, "#nextStage");
+  }
   assert.deepEqual(await p.evaluate(() => g.cores.earned.size), 1);
   await p.reload();
   await run(1);
-  await p.locator("#continue").click({ force: true });
-  assert.equal(await p.locator(".route button:enabled").count(), 4);
+  await p.locator("#campaign").click({ force: true });
+  assert.equal(await p.locator(".route button:enabled").count(), 5);
   await shot("routes");
   for (const id of [
     "ironworks",

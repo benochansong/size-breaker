@@ -82,7 +82,9 @@ export function movingPlate(t: number) {
     B(x, 3.8, plateZ, 1.8, 2.2, 0.18),
   ];
 }
+import { Atlas } from "./atlas.ts";
 export class Mission {
+  atlas?: Atlas;
   id: StageId;
   checkpoint = false;
   retries = 0;
@@ -139,10 +141,15 @@ export class Mission {
       ? B(-6, 0, -32, s, s, s)
       : B(0, this.checkpoint ? 0 : 0.24, this.checkpoint ? -7 : 5, s, s, s);
   }
-  enter(g: Game, r: Range, checkpoint = false) {
+  enter(g: Game, r: Range, checkpoint = false, previous?: Mission) {
     g.mission = this;
     g.stage = 2;
     this.checkpoint = checkpoint;
+    if (this.id === "atlas_07") {
+      this.atlas = new Atlas();
+      this.fixed = [];
+      return this.atlas.enter(g, r, checkpoint ? previous?.atlas : undefined);
+    }
 
     this.powered = this.shutter = this.unlocked = checkpoint;
     this.bridge = +checkpoint;
@@ -161,6 +168,7 @@ export class Mission {
     return this.clamps.filter((_, i) => this.health[i] > 0);
   }
   blocks(g: Game) {
+    if (this.atlas) return this.atlas.blocks();
     if (this.lab)
       return [
         ...this.fixed,
@@ -231,6 +239,7 @@ export class Mission {
     );
   }
   use(g: Game) {
+    if (this.atlas) return this.atlas.use(g);
     if (g.shift || g.attack || this.collecting || this.failed) return true;
     if (!this.nearSwitch(g) && !close(g, this.stand)) return false;
     if (g.form !== 1) {
@@ -291,6 +300,7 @@ export class Mission {
             : "lineUp";
   }
   supported(x: number, z: number) {
+    if (this.atlas) return true;
     if (this.lab) return true;
     if (this.iron)
       return (
@@ -304,6 +314,7 @@ export class Mission {
     );
   }
   wind(g: Game) {
+    if (this.atlas) return this.atlas.wind(g);
     if (!this.sky || g.form !== 0 || g.y > 0.18 || g.x > X + 0.44) return 0;
     return Math.abs(g.z - 2) < 1.2 || Math.abs(g.z + 2.3) < 1.2
       ? strong(g.time)
@@ -312,6 +323,7 @@ export class Mission {
       : 0;
   }
   strike(g: Game) {
+    if (this.atlas) return this.atlas.strike(g);
     if (!this.iron || !this.checkpoint || g.form !== 2) return;
     const dir = new V(-Math.sin(g.yaw), 0, -Math.cos(g.yaw));
     const { target } = sweep(
@@ -333,6 +345,10 @@ export class Mission {
     g.chain.burst(new V(this.clamps[i][0], 1, -29), "metal", 8);
   }
   impact(g: Game, b: unknown, large: boolean, through: boolean, speed: number) {
+    if (this.atlas) {
+      if (large && b === this.atlas.pin) this.atlas.kneel(g, "rock");
+      return;
+    }
     if (!this.iron) return;
     if (this.checkpoint && large)
       this.damage(g, b, speed >= 8 ? 100 : speed >= 4 ? 40 : 0);
@@ -383,6 +399,7 @@ export class Mission {
     }
   }
   tick(g: Game, dt: number) {
+    if (this.atlas) return this.atlas.tick(g, dt);
     if (this.failed || g.stage === 3) return;
     if (g.y < -0.4) {
       this.failed = true;

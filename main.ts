@@ -350,6 +350,9 @@ const parts = Array.from({ length: 54 }, (_, i) => ({
   life: 0,
 }));
 function fx(e: string) {
+  if (e === "charge") tone(780, 0.55);
+  if (e === "stomp") tone(75, 0.65);
+  if (e === "sweep") tone(290, 0.32);
   if (e === "burst") {
     tone(67, 0.74, 0.39, "triangle");
     tone(135, 0.35, 0.18);
@@ -442,6 +445,7 @@ function fx(e: string) {
 }
 const keys = new Set<string>();
 function clear() {
+  g.mission?.atlas?.cancel();
   g.patrol.combo.cancelInput();
   g.patrol.grid?.cancel();
   keys.clear();
@@ -575,8 +579,11 @@ function show() {
   for (const name of ["continue", "campaign", "stageAgain", "nextStage"])
     $(name).textContent = t(name);
   $("continue").hidden = !title;
+  $("cpRestart").hidden = !(mode === "pause" && m?.atlas && m.checkpoint);
+  $("cpRestart").textContent = t("retryCP");
   $("stageAgain").hidden = !failed;
-  $("nextStage").hidden = !end || m?.sky === true;
+  $("nextStage").hidden = !end || !!m?.atlas;
+  if (m?.sky) $("nextStage").textContent = t("finalBattle");
   if (m && (end || failed)) {
     document.querySelector("h1")!.textContent = t(end ? "cityWin" : "failure");
     $("play").textContent = t(failed ? "retryCP" : "stageAgain");
@@ -590,6 +597,17 @@ function show() {
       (ko ? "도시 블록 복구 " : "City blocks restored ") +
       cores.repaired +
       "/3";
+  }
+  if (m?.atlas && end) {
+    document.querySelector("h1")!.textContent = ko
+      ? "작전 완료"
+      : "CAMPAIGN CLEAR";
+    $("play").textContent = ko ? "보스 재도전" : "Retry boss";
+    $("result").innerHTML +=
+      "<br>" +
+      cores.completed.size +
+      "/5 · " +
+      [...new Set(m.atlas.methods)].map((k) => t("via" + k)).join(" + ");
   }
   for (const [id, on] of [
     ["audio", sound],
@@ -627,6 +645,11 @@ $("continue").onclick = () =>
   cores.next ? travel(cores.next) : $("campaign").click();
 $("nextStage").onclick = () =>
   travel(stages[stages.indexOf(g.mission?.id ?? "gate_07") + 1]);
+let retryBoss = false;
+$("cpRestart").onclick = () => {
+  retryBoss = true;
+  $("play").click();
+};
 $("stageAgain").onclick = () => travel(g.mission!.id);
 function reset(id: StageId = g.mission?.id ?? "gate_07", retry = false) {
   const old = g;
@@ -641,7 +664,7 @@ function reset(id: StageId = g.mission?.id ?? "gate_07", retry = false) {
   range.configure(g, true);
   if (id !== "gate_07") {
     const m = new Mission(id);
-    m.enter(g, range, retry && !!old.mission?.checkpoint);
+    m.enter(g, range, retry && !!old.mission?.checkpoint, old.mission);
     if (retry) {
       m.retries = (old.mission?.retries ?? 0) + 1;
       g.time = old.time;
@@ -670,6 +693,7 @@ $("play").onclick = () => {
   init();
   canvas.requestPointerLock()?.catch(() => {
     pending = undefined;
+    retryBoss = false;
     $("result").textContent = t("error");
   });
 };
@@ -685,7 +709,8 @@ function pause() {
 document.onpointerlockchange = () => {
   if (document.pointerLockElement === canvas) {
     try {
-      if (pending) reset(pending);
+      if (retryBoss) reset("atlas_07", true);
+      else if (pending) reset(pending);
       else if (mode === "win" || mode === "failure")
         reset(g.mission?.id, mode === "failure");
     } catch {
@@ -697,6 +722,7 @@ document.onpointerlockchange = () => {
       return;
     } finally {
       pending = undefined;
+      retryBoss = false;
     }
     if (g.patrol.district && returnDock) g.patrol.finish("left");
     if (g.patrol.complete) {
@@ -810,6 +836,7 @@ window.onkeydown = (e) => {
 };
 window.onkeyup = (e) => {
   keys.delete(e.code);
+  if (e.code === "KeyE") g.mission?.atlas?.cancel();
   if (e.code === "KeyE" && g.patrol.grid?.holding) g.patrol.grid.cancel();
 };
 document.onmousemove = (e) => {

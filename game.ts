@@ -98,7 +98,7 @@ export class Game {
   level = 2;
   crate = crateAt(2);
   broken = false;
-  get blocks() {
+  get blocks(): number[][] {
     if (this.mission) return this.mission.blocks(this);
     if (this.patrol.district) return this.patrol.blocks;
     const blocks = [
@@ -122,19 +122,37 @@ export class Game {
     this.ttl = 2;
   }
   fits(x: number, y: number, z: number, { h, r } = this.body) {
+    const a = this.mission?.atlas;
+    if (a && Math.hypot(x - 400, z) > 36 - r) return false;
     // Keep jumpers and all three sizes outside the fenced mechanism.
     if (x - r < rig.side[0] && z - r < rig.rail[2] && z > 0) return false;
-    return !this.blocks.some(
-      ([cx, b, cz, w, H, d]) =>
-        y < b + H &&
-        y + h > b &&
-        Math.max(0, Math.abs(cx - x) - w / 2) ** 2 +
-          Math.max(0, Math.abs(cz - z) - d / 2) ** 2 <
-          r * r,
-    );
+    return !this.blocks
+      .filter((b) => !a || !a.small || (b !== a.hull && b !== a.device))
+      .some(
+        ([cx, b, cz, w, H, d]) =>
+          y < b + H &&
+          y + h > b &&
+          Math.max(0, Math.abs(cx - x) - w / 2) ** 2 +
+            Math.max(0, Math.abs(cz - z) - d / 2) ** 2 <
+            r * r,
+      );
   }
   action(key: string) {
-    if (this.mission?.collecting || this.mission?.failed) return;
+    if (
+      this.mission?.collecting ||
+      this.mission?.failed ||
+      this.mission?.atlas?.mode === "vent"
+    )
+      return;
+    const boss = this.mission?.atlas;
+    if (
+      boss?.tunnel &&
+      this.form === 0 &&
+      this.z < 6.95 &&
+      Math.abs(this.x - 400) < 4 &&
+      (key === "Digit2" || key === "Digit3")
+    )
+      return this.note("space");
     const c = this.patrol.combo,
       now = this.patrol.time;
     const active = c.enabled(this);
@@ -234,7 +252,7 @@ export class Game {
     if (this.stage === 3) return;
     this.time += dt;
     this.chain.tick(dt, this);
-    if (this.mission?.collecting) {
+    if (this.mission?.collecting || this.mission?.atlas?.mode === "vent") {
       this.moving = false;
       return;
     }
@@ -303,14 +321,15 @@ export class Game {
         z = this.z - (len ? Math.cos(angle) * v : 0) + (wind * dt) / steps;
       if ((len || side) && this.fits(x, this.y, this.z)) this.x = x;
       if ((len || wind) && this.fits(this.x, this.y, z)) this.z = z;
+      const floor = this.mission?.atlas?.floor(this.x, this.z) ?? 0;
       const y = this.y + (this.vy * dt) / steps - 11 * (dt / steps) ** 2;
       this.vy -= (22 * dt) / steps;
       if (
-        y <= 0 &&
+        y <= floor &&
         (!this.mission ||
           (this.y >= 0 && this.mission.supported(this.x, this.z)))
       ) {
-        this.y = 0;
+        this.y = floor;
         this.vy = 0;
       } else if (this.fits(this.x, y, this.z)) this.y = y;
       else {

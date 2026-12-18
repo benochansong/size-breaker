@@ -261,9 +261,15 @@ export class Range {
   barrel?: Sentinel;
   arenaSelected = false;
   selected(g: Game, origin: V, look: V) {
+    const boss = g.mission?.atlas;
+    if (boss) boss.selected = false;
     this.arenaSelected = false;
     this.barrel = undefined;
     if (!this.aiming || this.held || g.form !== 1 || g.shift) return false;
+    if (boss) {
+      boss.selected = boss.select(g, origin, look);
+      return false;
+    }
     const hit = sweep(
       origin,
       origin.clone().addScaledVector(look, 18),
@@ -330,6 +336,7 @@ export class Range {
       g.patrol.combo.dashLeft
     )
       return;
+    if (g.mission?.atlas && key === "KeyQ") return g.mission.atlas.q(g, this);
     const s = key === "KeyF" ? this.current(g) : undefined;
     if (key === "KeyQ" && this.barrel && !this.held && this.aiming) {
       if (!this.cells) return g.note("empty");
@@ -668,11 +675,13 @@ export class Range {
       }
       if (
         s.p.x < -42 ||
-        (g.mission
-          ? Math.abs(s.p.x - X) > 17 || s.p.z < -47 || s.p.z > 19
-          : g.patrol.district
-            ? !g.patrol.contains(s.p)
-            : s.p.x > 54 || Math.abs(s.p.z) > 28) ||
+        (g.mission?.atlas
+          ? Math.hypot(s.p.x - X, s.p.z) > 36
+          : g.mission
+            ? Math.abs(s.p.x - X) > 17 || s.p.z < -47 || s.p.z > 19
+            : g.patrol.district
+              ? !g.patrol.contains(s.p)
+              : s.p.x > 54 || Math.abs(s.p.z) > 28) ||
         s.p.y < 0 ||
         s.age > 9
       )

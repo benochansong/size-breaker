@@ -13,6 +13,7 @@ export class Burst {
     const p = g.patrol;
     return (
       p.active &&
+      (!g.mission?.atlas || g.mission.atlas.mode === "fight") &&
       !p.practice &&
       !p.outside &&
       p.contains(g) &&
@@ -48,9 +49,11 @@ export class Burst {
     this.until = 0;
     const p = g.patrol;
     if (!p.active || p.outside || !p.contains(g) || g.y !== 0) return;
+    if (g.mission?.atlas && g.mission.atlas.mode !== "fight") return;
     this.used = true;
     this.flash = p.time;
     this.origin.set(g.x, g.y, g.z);
+    g.mission?.atlas?.burst(g, this.origin);
     const a = p.combo.action("burst"),
       lift = new V(0, tuning.slam.rayHeight, 0);
     for (const b of p.living) {
