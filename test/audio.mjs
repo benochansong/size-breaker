@@ -42,10 +42,12 @@ try {
       ];
     });
   assert.equal((await read())[0], 0);
+  await p.click("#settings");
   await p.click("#mixer");
   await p.locator("#volume2").fill("37");
   await p.click("#small");
   await p.screenshot({ path: ".qa/mixer.jpg" });
+  await p.click("#closePanel");
   await p.click("#play");
   await p.waitForFunction(() => document.pointerLockElement);
   await p.waitForTimeout(200);
@@ -58,7 +60,10 @@ try {
   await p.waitForFunction(
     () => !document.pointerLockElement && audio.ctx.state === "suspended",
   );
+  await p.click("#settings");
+  await p.click("#mixer");
   await p.click("#audio");
+  await p.click("#closePanel");
   await p.click("#play");
   await p.waitForFunction(() => document.pointerLockElement);
   for (let i = 0; i < 3; i++) await p.keyboard.press("r");

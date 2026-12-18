@@ -2,26 +2,36 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>SIZE BREAKER — Gate 07</title>
     <link rel="stylesheet" href="/style.css" />
     <link rel="icon" href="data:," />
   </head>
   <body>
     <div id="hud" hidden>
-      <section><small id="clock"></small><b id="objective"></b></section>
-      <div id="combo" hidden>
-        <strong id="chainCount"></strong><span id="chainScore"></span>
-        <div class="linkTrack"><div id="linkTime"></div></div>
-        <div id="dashTime"></div>
-        <div id="slamTime"></div>
+      <div id="missionInfo">
+        <section><small id="clock"></small><b id="objective"></b></section>
+        <div id="health"></div>
+        <div id="combo" hidden>
+          <strong id="chainCount"></strong><span id="chainScore"></span>
+          <div class="linkTrack"><div id="linkTime"></div></div>
+        </div>
       </div>
-      <div id="burst"></div>
       <div id="pin"></div>
       <div id="reticle"></div>
       <div id="toast"></div>
-      <div id="training"></div>
-      <div id="glove"></div>
-      <div id="challenge"></div>
+      <div id="urgent">
+        <div id="training"></div>
+        <div id="challenge"></div>
+      </div>
+      <div id="skills">
+        <div id="burst"></div>
+        <div id="moves">
+          <div id="dashTime"></div>
+          <div id="slamTime"></div>
+        </div>
+        <div id="glove"></div>
+      </div>
       <div id="power" hidden>
         <div></div>
         <span></span>
@@ -31,33 +41,88 @@
         <div id="keys"></div>
       </footer>
     </div>
-    <main>
+    <main hidden>
       <header><i></i> GATE 07</header>
       <h1>SIZE<br /><span>BREAKER</span></h1>
       <div id="result"></div>
-      <button id="play"></button><button hidden id="retryGrid"></button
-      ><button hidden id="back"></button> <button id="nextStage"></button
-      ><button id="cpRestart" hidden></button><button id="stageAgain"></button
-      ><button id="continue"></button><button id="campaign"></button
-      ><button id="labOpen"></button>
+      <div id="actions">
+        <button id="continue"></button><button id="play"></button
+        ><button hidden id="retryGrid"></button>
+        <button hidden id="back"></button><button id="nextStage"></button
+        ><button id="cpRestart" hidden></button
+        ><button id="stageAgain"></button> <button id="campaign"></button
+        ><button id="labOpen"></button><button id="guide"></button
+        ><button id="settings"></button>
+      </div>
       <nav>
         <button id="en">English</button> / <button id="ko">한국어</button>
       </nav>
-      <aside>
-        <button id="quality"></button><button id="reduced"></button
-        ><button id="audio"></button
-        ><button id="mixer" aria-controls="levels"></button>
-        <div id="levels" hidden>
-          <div id="channels"></div>
-          <button id="small"></button>
-        </div>
-        <button id="shake"></button>
-      </aside>
+      <div id="scaleMark">
+        <svg
+          viewBox="0 0 56 56"
+          width="42"
+          height="42"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+        >
+          <path
+            d="M15 46 6 27q-1-6 5-4l6 6V11a3 3 0 0 1 7 0v11V6a3 3 0 0 1 7 0v16V9a3 3 0 0 1 7 0v15-9a3 3 0 0 1 7 0v20l-6 11zM15 51h24M24 33l6-6 6 6-6 6z"
+          />
+        </svg>
+        <div>09 CM　 /　 1.8 M　 /　 10.8 M</div>
+      </div>
     </main>
     <div id="reward"></div>
     <div id="session"></div>
-    <div id="campaignPanel" hidden></div>
-    <div id="lab" hidden></div>
+    <div id="loading" hidden role="status"></div>
+    <div id="campaignPanel" class="layer" hidden></div>
+    <div id="lab" class="layer" hidden></div>
+    <div id="panel" class="layer" hidden>
+      <div class="sheet">
+        <div class="bar">
+          <h2 id="panelTitle"></h2>
+          <button id="locale"></button><button id="closePanel"></button>
+        </div>
+        <div id="preferences">
+          <div class="tabs">
+            <button id="display"></button><button id="mixer"></button
+            ><button id="access"></button>
+          </div>
+          <div id="screenOptions">
+            <button id="quality"></button><button id="reduced"></button
+            ><button id="shake"></button>
+          </div>
+          <div id="levels">
+            <div id="channels"></div>
+            <button id="audio"></button><button id="small"></button>
+          </div>
+          <div id="accessOptions">
+            <label
+              ><span id="sensLabel"></span
+              ><input type="range" min="25" max="250" id="sens" /><output
+                id="sValue"
+              ></output></label
+            ><button id="scale"></button><button id="tutorial"></button>
+          </div>
+        </div>
+        <div id="instructions"></div>
+      </div>
+    </div>
+    <div
+      id="confirm"
+      class="layer"
+      hidden
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="loss"
+    >
+      <div class="sheet">
+        <h2 id="loss"></h2>
+        <p id="scope"></p>
+        <button id="cancel"></button><button id="leave"></button>
+      </div>
+    </div>
     <script type="module" src="/main.ts"></script>
   </body>
 </html>

@@ -282,6 +282,9 @@ for (const s of [-1, 1]) {
     true,
   ).rotation.z = -s * 0.78;
 }
+const approachLights = Array.from({ length: 11 }, (_, i) =>
+  box(scene, cyan, 2.5 + i * 0.59, 0.018, 3.4, 0.39, 0.022, 0.08, true),
+);
 box(fixed, cyan, 9, 1.96, 1.13, 0.22, 2.14, 0.09, true);
 label(fixed, "MICRO", 9, 3.7, 1.2, 3.7, 1.2, "#55ffed");
 box(fixed, ink, 9, 0.75, -4, 0.84, 1.5, 0.68);
@@ -647,6 +650,17 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
   }
   if (g.attack) arms[1].rotation.x = fistAngle(g.attack);
   combatPose(g);
+  approachLights.forEach((light, i) => {
+    light.visible =
+      !menu &&
+      !g.mission &&
+      !g.stage &&
+      !g.passed &&
+      g.z < 6 &&
+      Math.abs(g.x) < 10;
+    if (light.visible)
+      light.scale.y = 0.7 + Math.max(0, Math.cos(i * 0.6 - g.time * 3)) * 2;
+  });
   gate.visible = g.stage < 2;
   shield.visible = g.stage === 0;
   cracks.visible = g.hits === 1;
@@ -699,9 +713,9 @@ export function renderWorld(g: Game, menu: boolean, aim = 0) {
     }
   });
   if (menu) {
-    cam.position.set(-0.73, 1.5, 21.4);
-    cam.lookAt(-8.2, 7.75, 0);
-    cam.fov = 68;
+    cam.position.set(-3, 2.15, 23.7);
+    cam.lookAt(0.35, 4.2, 0);
+    cam.fov = 59;
     cam.updateProjectionMatrix();
     hero.visible = true;
   }

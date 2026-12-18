@@ -1,3 +1,4 @@
+import { hud } from "./interface.ts";
 import {
   goals,
   skills,
@@ -19,6 +20,7 @@ import {
   arms,
   mesh,
 } from "./world.ts";
+import { dismiss, openLayer } from "./interface.ts";
 import { forms, type Game } from "./game.ts";
 import type { Range } from "./range.ts";
 
@@ -151,22 +153,28 @@ export function burstHud(g: Game, ko: boolean) {
   }
   const tr = (e: string, k: string) => (ko ? k : e);
   $("burst").hidden =
-    !p.active || p.practice || !!p.outside || !!p.grid?.inside(g);
-  $("burst").textContent =
+    !p.active ||
+    p.practice ||
+    !!p.outside ||
+    !!p.grid?.inside(g) ||
+    (!!g.mission?.atlas && g.mission.atlas.mode !== "fight");
+  hud(
+    "burst",
     tr("SIZE BURST", "크기 폭발") +
-    "  /  " +
-    (!b.unlocked
-      ? g.cores.unlocked
-        ? tr("Next battle", "다음 전투부터")
-        : tr("Locked", "잠김") + " " + g.cores.earned.size + "/3"
-      : b.used
-        ? tr("Used", "사용 완료")
-        : prep
-          ? (room ? "✓ 3" : tr("× No space", "× 공간 부족")) +
-            " · " +
-            Math.max(0, b.until - p.time).toFixed(1) +
-            "s"
-          : tr("Ready · 1 → G → 3", "준비 가능 · 1 → G → 3"));
+      "  /  " +
+      (!b.unlocked
+        ? g.cores.unlocked
+          ? tr("Next battle", "다음 전투부터")
+          : tr("Locked", "잠김") + " " + g.cores.earned.size + "/3"
+        : b.used
+          ? tr("Used", "사용 완료")
+          : prep
+            ? (room ? "✓ 3" : tr("× No space", "× 공간 부족")) +
+              " · " +
+              Math.max(0, b.until - p.time).toFixed(1) +
+              "s"
+            : tr("Ready · 1 → G → 3", "준비 가능 · 1 → G → 3")),
+  );
 }
 let close: () => void;
 export function cancelLab() {
@@ -178,17 +186,19 @@ export function openLab(
   ko: boolean,
   readonly: boolean,
   finish: () => void,
+  switchLanguage: () => void,
 ) {
   const c = g.cores,
-    lang = +ko,
     el = $("lab");
   const tr = (e: string, k: string) => (ko ? k : e);
-  let tab = 0,
+  let lang = +ko,
+    detail = "",
+    tab = 0,
     draft = new Set(c.bought),
     msg = "";
   const locked = readonly || !available(g, r);
   close = () => {
-    el.hidden = true;
+    dismiss();
     finish();
   };
   const button = (
@@ -288,7 +298,9 @@ export function openLab(
       tr("Earned", "획득") +
       " " +
       total +
-      "/9</span></div><p>" +
+      "/9</span>" +
+      button("locale", ko ? "English" : "한국어") +
+      "</div><p>" +
       tr("SIZE BURST", "크기 폭발") +
       " · " +
       (c.unlocked
@@ -297,7 +309,12 @@ export function openLab(
             "Complete " + (3 - total) + " more objectives",
             "목표 " + (3 - total) + "개 더 달성",
           )) +
-      "　1 → G → 3</p>" +
+      "　1 → G → 3 · " +
+      tr(
+        "3 objectives permanently unlock this skill",
+        "목표 3개로 영구 해금 · 잔액 무관",
+      ) +
+      "</p>" +
       button("tree", tr("Skills", "기술"), !tab) +
       button("goals", tr("Objectives", "목표"), !!tab) +
       '<div class="labGrid">' +
@@ -314,6 +331,17 @@ export function openLab(
             " " +
             cost(new Set([...c.bought].filter((id) => !draft.has(id))))) +
       '</p><div class="labActions">' +
+      (detail && tab === 0
+        ? '<span class="detail">' +
+          detail +
+          " · " +
+          nodes[skills.indexOf(detail)][lang + 2] +
+          "　" +
+          nodes[skills.indexOf(detail)][4 + Number(c.bought.has(detail))] +
+          " → " +
+          nodes[skills.indexOf(detail)][4 + Number(draft.has(detail))] +
+          "</span>"
+        : "") +
       (locked ? "" : button("reset", tr("Free respec", "전체 재배분"))) +
       button("cancel", tr("Esc · Cancel", "Esc · 취소")) +
       (locked ? "" : button("apply", tr("Apply", "적용"), true)) +
@@ -324,6 +352,13 @@ export function openLab(
     if (!id) return;
     msg = "";
     if (id === "cancel") return close();
+    if (id === "locale") {
+      switchLanguage();
+      ko = !ko;
+      lang = +ko;
+    }
+    if (skills.includes(id)) detail = id;
+    if (id === "reset") detail = "";
     if (id === "goals" || id === "tree") tab = +(id === "goals");
     else if (!locked) {
       if (id === "apply" && c.apply(draft)) {
@@ -352,9 +387,10 @@ export function openLab(
       }
     }
     render();
+    el.querySelector<HTMLElement>('[data-op="' + id + '"]')?.focus();
   };
-  el.hidden = false;
   render();
+  openLayer("lab");
 }
 export function reason(ids: string[], ko: boolean) {
   return ids.map((id) => names[goals.indexOf(id)][+ko]).join(" / ");

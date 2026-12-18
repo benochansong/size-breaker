@@ -238,10 +238,13 @@ export class Mission {
       (this.sky && !this.powered && close(g, roofWalls[4]))
     );
   }
+  atControl(g: Game) {
+    return this.nearSwitch(g) || close(g, this.stand);
+  }
   use(g: Game) {
     if (this.atlas) return this.atlas.use(g);
     if (g.shift || g.attack || this.collecting || this.failed) return true;
-    if (!this.nearSwitch(g) && !close(g, this.stand)) return false;
+    if (!this.atControl(g)) return false;
     if (g.form !== 1) {
       g.note("human");
       return true;

@@ -1,3 +1,4 @@
+import { bindings } from "./bindings.ts";
 import { Vector3 as V, Box3, Ray } from "three";
 import {
   armor,
@@ -336,9 +337,10 @@ export class Range {
       g.patrol.combo.dashLeft
     )
       return;
-    if (g.mission?.atlas && key === "KeyQ") return g.mission.atlas.q(g, this);
-    const s = key === "KeyF" ? this.current(g) : undefined;
-    if (key === "KeyQ" && this.barrel && !this.held && this.aiming) {
+    if (g.mission?.atlas && key === bindings.shrink)
+      return g.mission.atlas.q(g, this);
+    const s = key === bindings.grow ? this.current(g) : undefined;
+    if (key === bindings.shrink && this.barrel && !this.held && this.aiming) {
       if (!this.cells) return g.note("empty");
       if (g.patrol.disable(this.barrel, g)) {
         this.cells--;
@@ -358,7 +360,7 @@ export class Range {
     } else {
       const level =
         (this.arenaSelected ? g.patrol.level : g.level) +
-        (key === "KeyF" ? 1 : -1);
+        (key === bindings.grow ? 1 : -1);
       if (!this.canResize(g, level)) return g.note("tight");
       if (this.arenaSelected) g.patrol.resize(level);
       else {
@@ -366,7 +368,7 @@ export class Range {
         g.crate = g.mission?.crate(level) ?? crateAt(level);
         if (g.patrol.roof) for (const b of g.patrol.bots) b.replan = 0;
       }
-      g.events.push("shift", key === "KeyF" ? "upBox" : "downBox");
+      g.events.push("shift", key === bindings.grow ? "upBox" : "downBox");
     }
     this.cells--;
     g.ttl = 0;
@@ -426,7 +428,7 @@ export class Range {
     )
       return;
     if (!g.stage && g.near) {
-      g.action("KeyE");
+      g.action(bindings.use);
       return;
     }
     if (this.held) {

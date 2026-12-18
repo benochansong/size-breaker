@@ -1,3 +1,4 @@
+import { bindings } from "./bindings.ts";
 import { Vector3 as V } from "three";
 import type { Game } from "./game.ts";
 import { barrier, type Patrol, type Sentinel } from "./patrol.ts";
@@ -144,12 +145,15 @@ export class Combo {
     }
   }
   // Apply incoming damage first regardless of whether melee, stone or projectile was simulated first.
+  get multiplier() {
+    return Math.min(2.5, 0.5 + 0.5 * this.count);
+  }
   settle(t: number, wounded = false) {
     if (wounded || t + eps >= this.until) this.count = 0;
     for (const kind of this.pending) {
       this.count++;
       this.best = Math.max(this.best, this.count);
-      this.score += tuning.points[kind] * Math.min(2.5, 0.5 + 0.5 * this.count);
+      this.score += tuning.points[kind] * this.multiplier;
       this.until = t + tuning.link;
       if (kind === "disable") this.lesson = Math.max(1, this.lesson);
       if (kind === "dash") this.lesson = 2;
@@ -259,7 +263,7 @@ export class Combo {
         speed: left / d.pushTime,
       };
     }
-    if (this.jumpUntil + eps >= p.time) g.action("Space");
+    if (this.jumpUntil + eps >= p.time) g.action(bindings.jump);
     this.jumpUntil = -1;
   }
   advancePush(g: Game, dt: number) {

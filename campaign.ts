@@ -1,3 +1,4 @@
+import { hud } from "./interface.ts";
 import { stages, type Cores, type StageId } from "./cores.ts";
 import { X, offsetAt } from "./mission.ts";
 import type { Game } from "./game.ts";
@@ -56,76 +57,128 @@ const labels: Record<string, string[]> = {
   ],
 };
 export const campaignText = (k: string, ko: boolean) => labels[k]?.[+ko] ?? k;
-export function chooser(c: Cores, ko: boolean, select: (id: StageId) => void) {
-  const root = $("campaignPanel");
-  const text = (en: string, kr: string) => (ko ? kr : en);
+import { openLayer, dismiss } from "./interface.ts";
+export function chooser(
+  c: Cores,
+  ko: boolean,
+  select: (id: StageId) => void,
+  change: () => void,
+  initial = c.next ?? stages[0],
+) {
+  const root = $("campaignPanel"),
+    t = (a: string, b: string) => (ko ? b : a);
+  const scenes = ["lift2", "lab", "iron", "sky", "armor"];
   const desc = [
-    text("Breach the steel gate", "정비구 침투와 철문 파괴"),
-    text("Resize optical shields", "상자 크기로 광선 제어"),
-    text("Throw through moving steel", "이동 틈 통과와 공중 확대"),
-    text("Cross the pipe and secure the roof", "배관 횡단과 옥상 방어선 돌파"),
-    text("Breach the moving fortress", "흉갑 파괴와 기계 내부 침투"),
+    t(
+      "Slip through the vent and smash the gate. The range and Breakwater District are optional.",
+      "정비구로 침투해 철문을 파괴하세요. 훈련장과 방파제 거리는 선택 목표입니다.",
+    ),
+    t(
+      "Resize the crates to block A and leave B lit.",
+      "상자를 조절해 A를 가리고 B에 빛을 보내세요.",
+    ),
+    t(
+      "Throw through moving steel and enlarge the stone beyond it.",
+      "움직이는 틈으로 던진 돌을 철판 뒤에서 키우세요.",
+    ),
+    t(
+      "Cross the service pipe and secure the rooftop.",
+      "배관을 통과해 옥상의 경비 로봇을 제압하세요.",
+    ),
+    t(
+      "Break the breastplate, enter the fortress and expose its core.",
+      "흉갑을 깨고 요새 안으로 들어가 코어를 노출하세요.",
+    ),
   ];
+  let selected = initial;
   root.innerHTML =
-    "<div><small>SIZE BREAKER　/　CITY RECOVERY</small><h2>" +
-    text("Campaign", "캠페인") +
-    "　" +
+    '<div class="sheet"><div class="bar"><h2>' +
+    t("Campaign", "캠페인") +
+    '</h2><button id="routeLang">' +
+    (ko ? "English" : "한국어") +
+    '</button><button id="closeMap">Esc　' +
+    t("Back", "돌아가기") +
+    '</button></div><p class="totals">' +
+    t("Stages ", "완료 ") +
     c.completed.size +
-    "/5　" +
-    text("City ", "도시 ") +
+    "/5　 ·　" +
+    t("City ", "도시 복구 ") +
     c.repaired +
-    '/3</h2><div class="route">' +
+    "/3　 ·　" +
+    t("Cores ", "획득 코어 ") +
+    c.earned.size +
+    '/9</p><div class="mapBody"><div class="route">' +
     stages
       .map(
         (id, i) =>
-          "<button " +
-          (c.open(id) ? "" : "disabled") +
-          ' data-stage="' +
+          '<button data-stage="' +
           id +
           '"><small>0' +
           (i + 1) +
-          "</small><b>" +
+          "</small><span>" +
           campaignText(id, ko) +
-          "</b><p>" +
-          desc[i] +
-          "</p><strong>" +
+          "</span><strong>" +
           (c.completed.has(id)
-            ? text("✓ Recovered", "✓ 완료")
+            ? t("✓ Clear", "✓ 완료")
             : c.open(id)
-              ? text("▶ Start", "▶ 시작")
-              : text("Complete ", "선행 완료 · ") +
-                campaignText(stages[i - 1], ko)) +
+              ? t("Open", "진입 가능")
+              : t("🔒 Locked", "🔒 잠김")) +
           "</strong></button>",
       )
       .join("") +
-    "</div><p>" +
-    text(
-      "Stage completions are saved. Checkpoints last only for this run.",
-      "완료 기록은 저장되며 중간 지점은 이번 플레이에만 유지됩니다.",
-    ) +
-    '</p><button id="closeMap">Esc　' +
-    text("Back", "돌아가기") +
-    "</button></div>";
-  root.hidden = false;
+    '</div><article><div class="view"><img id="scene" alt=""></div><p id="missionBrief"></p><button id="launch"></button></article></div></div>';
+  function preview(id: StageId) {
+    selected = id;
+    const i = stages.indexOf(id);
+    root
+      .querySelectorAll<HTMLElement>("[data-stage]")
+      .forEach((o) =>
+        o.setAttribute("aria-pressed", String(o.dataset.stage === id)),
+      );
+    ($("scene") as HTMLImageElement).src = new URL(
+      `./docs/visual/after/${scenes[i]}.jpg`,
+      import.meta.url,
+    ).href;
+    $("missionBrief").textContent = desc[i];
+    ($("launch") as HTMLButtonElement).disabled = !c.open(id);
+    $("launch").textContent = c.open(id)
+      ? (i === 4 ? t("Final battle", "최종 결전") : t("Start", "시작하기")) +
+        "　▶"
+      : t("🔒 Complete ", "🔒 먼저 완료할 임무 · ") +
+        campaignText(stages[i - 1], ko);
+  }
+  preview(initial);
   root.onclick = (e) => {
-    const button = (e.target as HTMLElement).closest("button");
-    if (!button || button.disabled) return;
-    root.hidden = true;
-    if (button.dataset.stage) select(button.dataset.stage as StageId);
+    const el = (e.target as HTMLElement).closest("button");
+    if (!el || el.disabled) return;
+    if (el.dataset.stage) preview(el.dataset.stage as StageId);
+    else if (el.id === "routeLang") {
+      change();
+      chooser(c, !ko, select, change, selected);
+      $("routeLang").focus();
+    } else if (el.id === "closeMap") dismiss();
+    else if (el.id === "launch") {
+      dismiss();
+      select(selected);
+    }
   };
+  if (root.hidden) openLayer("campaignPanel");
+  root.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
 }
 export function status(g: Game, r: Range, ko: boolean, selected: boolean) {
   const m = g.mission!;
   const tx = (id: string) => campaignText(id, ko),
     p = g.patrol;
-  $("clock").textContent =
+  hud(
+    "clock",
     tx(m.id) +
-    "  /  " +
-    g.time.toFixed(1) +
-    " s" +
-    (m.checkpoint ? "  ✓ CP" : "");
+      "  /  " +
+      g.time.toFixed(1) +
+      " s" +
+      (m.checkpoint ? "  ✓ CP" : ""),
+  );
   if (m.atlas) return bossHud(g, r, ko);
-  if (!p.active) $("objective").textContent = tx(m.goal(g));
+  if (!p.active) hud("objective", tx(m.goal(g)));
   let aim = m.stand;
   if (m.collected) aim = m.exit;
   else if (m.lab)
@@ -154,40 +207,43 @@ export function status(g: Game, r: Range, ko: boolean, selected: boolean) {
   ];
   const hint = arrow + " " + Math.hypot(dx, dz).toFixed(1) + " m";
   $("pin").hidden = true;
-  if (!p.active) $("training").textContent = hint;
+  if (!p.active) hud("training", hint);
   if (m.iron && !m.unlocked && !r.current(g) && !r.held)
-    $("objective").textContent = ko
-      ? "E 집기 · 최대 충전 → 틈 통과 → F"
-      : "E pick up · Full charge → slot → F";
+    hud(
+      "objective",
+      ko
+        ? "E 집기 · 최대 충전 → 틈 통과 → F"
+        : "E pick up · Full charge → slot → F",
+    );
   if (m.sky && m.wind(g) && g.ttl <= 0)
-    $("toast").textContent = ko
-      ? "W + A · 옆바람에 맞서 이동"
-      : "W + A · Push into the crosswind";
+    hud(
+      "toast",
+      ko ? "W + A · 옆바람에 맞서 이동" : "W + A · Push into the crosswind",
+    );
   if (!selected && !r.current(g) && !p.active)
-    $("challenge").textContent = m.lab
-      ? !m.checkpoint
-        ? "5 m　× TITAN"
-        : "A " +
-          (m.blocked(g, 1) ? "● ✓" : "○ ×") +
-          "　B " +
-          (m.blocked(g, 2) ? "● ×" : "○ ✓")
-      : m.iron
-        ? !m.unlocked
-          ? (offsetAt(g.time + 0.05) > offsetAt(g.time) ? "→ " : "← ") +
-            offsetAt(g.time).toFixed(1) +
-            " m"
-          : m.health.join(" / ")
-        : m.wind(g)
-          ? ko
-            ? "옆바람 →"
-            : "Crosswind →"
-          : "";
-  if (
-    g.ttl <= 0 &&
-    !r.held &&
-    (m.nearSwitch(g) || Math.hypot(g.x - m.stand[0], g.z - m.stand[2]) < 2)
-  )
-    $("toast").textContent = m.collected ? "" : tx(m.goal(g));
+    hud(
+      "challenge",
+      m.lab
+        ? !m.checkpoint
+          ? "5 m　× TITAN"
+          : "A " +
+            (m.blocked(g, 1) ? "● ✓" : "○ ×") +
+            "　B " +
+            (m.blocked(g, 2) ? "● ×" : "○ ✓")
+        : m.iron
+          ? !m.unlocked
+            ? (offsetAt(g.time + 0.05) > offsetAt(g.time) ? "→ " : "← ") +
+              offsetAt(g.time).toFixed(1) +
+              " m"
+            : m.health.join(" / ")
+          : m.wind(g)
+            ? ko
+              ? "옆바람 →"
+              : "Crosswind →"
+            : "",
+    );
+  if (g.ttl <= 0 && m.atControl(g))
+    hud("toast", m.collected ? "" : tx(m.goal(g)));
 }
 import { pads } from "./atlas.ts";
 import { strong } from "./grid.ts";
@@ -195,7 +251,7 @@ function bossHud(g: Game, r: Range, ko: boolean) {
   const a = g.mission!.atlas!,
     p = g.patrol;
   const t = (en: string, kr: string) => (ko ? kr : en);
-  const timer = Math.max(0, a.left).toFixed(1) + " s";
+  const timer = Math.max(0, a.left).toFixed(1) + t(" s", "초");
   const names = {
     fight:
       a.move === "charge"
@@ -229,26 +285,25 @@ function bossHud(g: Game, r: Range, ko: boolean) {
     shield: t("Cooling · Dodge the stomp", "방열 중 · 발 구르기 회피"),
     won: "",
   };
-  $("objective").textContent = names[a.mode];
-  $("clock").textContent =
-    "ATLAS-07　/　" + g.time.toFixed(1) + " s　 HP " + p.hp;
+  hud("objective", names[a.mode]);
+  hud("clock", "ATLAS-07　/　" + g.time.toFixed(1) + t(" s", "초"));
   $("pin").hidden = true;
-  $("training").textContent =
-    t("Armor ", "흉갑 ") +
-    "◆".repeat(a.plates) +
-    "◇".repeat(2 - a.plates) +
-    "　A " +
-    (a.seals[0] ? "✓" : "○") +
-    "　B " +
-    (a.seals[1] ? "✓" : "○") +
-    "　" +
-    t("Device", "장치") +
-    (["return", "grow", "core", "shield", "won"].includes(a.mode)
-      ? " ✓"
-      : " ○") +
-    "　" +
-    t("Core", "코어") +
-    (a.mode === "core" ? " ◎" : " ◇");
+  hud(
+    "training",
+    a.outside
+      ? t("Armor ", "흉갑 ") + "◆".repeat(a.plates) + "◇".repeat(2 - a.plates)
+      : a.tunnel || a.mode === "open"
+        ? "A " + (a.seals[0] ? "✓" : "○") + "　B " + (a.seals[1] ? "✓" : "○")
+        : a.mode === "pad"
+          ? t("Device exposed", "장치 노출")
+          : a.mode === "core"
+            ? t("◎ Core open", "◎ 코어 개방")
+            : a.mode === "shield"
+              ? t("🔒 Core closed", "🔒 코어 폐쇄")
+              : a.small
+                ? t("Charging pads", "충전 패드")
+                : "",
+  );
   let [x, z] =
     a.small && a.mode !== "return"
       ? pads[a.pad]
@@ -272,32 +327,40 @@ function bossHud(g: Game, r: Range, ko: boolean) {
   ];
   const range = arrow + " " + Math.hypot(dx, dz).toFixed(1) + " m";
   if (!r.current(g))
-    $("challenge").textContent =
+    hud(
+      "challenge",
       a.mode === "inside"
         ? a.cooling.toFixed(1) +
-          " s　 A ← " +
-          (a.laser === "go"
-            ? t("GO", "통과")
-            : a.laser === "warning"
-              ? t("WARN", "예고")
-              : t("LIVE", "차단")) +
-          "　B → " +
-          (strong(a.age) ? t("GUST", "강풍") : t("LOW", "약풍"))
+            t(" s　 A ← ", "초　 A ← ") +
+            (a.laser === "go"
+              ? t("GO", "통과")
+              : a.laser === "warning"
+                ? t("WARN", "예고")
+                : t("LIVE", "차단")) +
+            "　B → " +
+            (strong(a.age) ? t("GUST", "강풍") : t("LOW", "약풍"))
         : (a.mode === "run" || a.mode === "pad"
             ? "0" + (a.pad + 1) + " / 03　"
             : "") +
-          range +
-          (a.left > 0 ? "　" + timer : "");
+            range +
+            (a.left > 0 &&
+            (a.move || ["armor", "core", "shield", "pad"].includes(a.mode))
+              ? "　" + timer
+              : ""),
+    );
   if (g.ttl <= 0) {
     if (a.selected)
-      $("toast").textContent =
+      hud(
+        "toast",
         a.mode === "fight" && a.move !== "charge"
           ? campaignText("chargeOnly", ko)
-          : "Q　◎";
+          : "Q　◎",
+      );
     if (a.mode === "inside" && a.nearby(g) >= 0)
-      $("toast").textContent =
-        t("Hold E ", "E 유지 ") + Math.floor((a.hold / 0.6) * 100) + "%";
-    if (a.mode === "pad" && r.held)
-      $("toast").textContent = campaignText("putDown", ko);
+      hud(
+        "toast",
+        t("Hold E ", "E 유지 ") + Math.floor((a.hold / 0.6) * 100) + "%",
+      );
+    if (a.mode === "pad" && r.held) hud("toast", campaignText("putDown", ko));
   }
 }

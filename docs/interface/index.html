@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>SIZE BREAKER • 14 화면 비교</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #081723;
+      color: #e3f0ed;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+    }
+    main {
+      margin: 3vh auto;
+      width: min(94vw, 1280px);
+    }
+    header,
+    nav,
+    footer {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    header {
+      justify-content: space-between;
+    }
+    h1 {
+      margin: 0;
+      color: #ff9b48;
+      font-weight: 1000;
+      letter-spacing: -0.055em;
+      font-size: clamp(24px, 4vw, 50px);
+    }
+    small {
+      color: #97afbf;
+      letter-spacing: 0.09em;
+    }
+    nav {
+      margin: 1.1em 0;
+    }
+    button {
+      padding: 0.65em 1em;
+      cursor: pointer;
+      border-radius: 4px;
+      border: 1px solid #294757;
+      background: #102634;
+      color: #bad6e4;
+      font: inherit;
+    }
+    button[aria-pressed="true"] {
+      color: #062230;
+      background: #73eed7;
+    }
+    figure {
+      margin: 0;
+      position: relative;
+      aspect-ratio: 16/9;
+      overflow: hidden;
+      background: #102634;
+      --pos: 50%;
+    }
+    img {
+      display: block;
+      width: 100%;
+      position: absolute;
+      inset: 0;
+    }
+    #new {
+      clip-path: inset(0 0 0 var(--pos));
+    }
+    figure:after {
+      content: "";
+      position: absolute;
+      left: var(--pos);
+      height: 100%;
+      width: 2px;
+      background: white;
+      pointer-events: none;
+    }
+    input {
+      width: 100%;
+      margin: 0;
+      accent-color: #73eed7;
+    }
+    footer {
+      justify-content: space-between;
+      margin: 0.5em 0;
+    }
+    b {
+      color: #73eed7;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>SIZE BREAKER</h1>
+      <small>14　 /　 INTERFACE　　16 : 9</small>
+    </header>
+    <nav></nav>
+    <figure>
+      <img id="old" alt="변경 전" /><img id="new" alt="변경 후" />
+    </figure>
+    <input type="range" aria-label="변경 전후 경계" value="50" />
+    <footer><span>← 변경 전</span><b></b><span>변경 후 →</span></footer>
+    <small
+      >Chrome 159 · 타이틀 1280 × 720 · 나머지 1920 × 1080 · 같은 진행 경로에서
+      촬영했습니다. 슬라이더로 비교 범위를 바꾸세요.</small
+    >
+  </main>
+  <script>
+    const scenes = {
+      title: "메인 메뉴",
+      routes: "캠페인",
+      combo60: "전투 HUD",
+      labDock: "코어 연구실",
+      atlasJunction: "보스 내부",
+      atlasWin: "결과",
+    };
+    const $ = (s) => document.querySelector(s);
+    for (const [id, name] of Object.entries(scenes)) {
+      const button = document.createElement("button");
+      button.textContent = name;
+      button.onclick = () => {
+        for (const other of document.querySelectorAll("button"))
+          other.setAttribute("aria-pressed", String(button === other));
+        $("#old").src = "before/" + id + ".jpg";
+        $("#new").src = "after/" + id + ".jpg";
+        $("b").textContent = name;
+      };
+      $("nav").append(button);
+    }
+    $("button").click();
+    $("input").oninput = (e) =>
+      $("figure").style.setProperty("--pos", e.target.value + "%");
+  </script>
+</html>

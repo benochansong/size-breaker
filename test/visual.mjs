@@ -230,6 +230,7 @@ try {
     await reset("atlas_07");
     await p.keyboard.press("Escape");
     const paused = await snapshot();
+    await p.locator("#settings").click({ force: true });
     for (let k = 0; k < 12; k++) {
       await p.locator("#quality").click({ force: true });
       if (k % 2 === 0) await p.locator("#reduced").click({ force: true });
@@ -238,6 +239,7 @@ try {
       sizes.push(await mem());
     }
     console.log("quality", sizes);
+    await p.keyboard.press("Escape");
     await p.locator("#play").click({ force: true });
     await p.waitForFunction(() => document.pointerLockElement, null, {
       polling: 50,
@@ -277,8 +279,10 @@ try {
           ),
       );
       await p.keyboard.press("Escape");
+      await p.locator("#settings").click({ force: true });
       await p.locator("#quality").click({ force: true });
       if (level === "high") await p.locator("#reduced").click({ force: true });
+      await p.keyboard.press("Escape");
       await p.locator("#play").click({ force: true });
       await p.waitForFunction(() => document.pointerLockElement, null, {
         polling: 50,

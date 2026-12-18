@@ -1,3 +1,4 @@
+import { bindings } from "./bindings.ts";
 import { entry } from "./district.ts";
 import { tuning, floorAt } from "./combo.ts";
 import { armor, stand, crateAt } from "./lane.ts";
@@ -184,7 +185,7 @@ export class Game {
       this.form === 0 &&
       this.z < 6.95 &&
       Math.abs(this.x - 400) < 4 &&
-      (key === "Digit2" || key === "Digit3")
+      (key === bindings.size[1] || key === bindings.size[2])
     )
       return this.note("space");
     const c = this.patrol.combo,
@@ -193,7 +194,7 @@ export class Game {
     if (active) {
       if (c.slammed) return;
       if (c.dashLeft) {
-        if (key === "Space") c.jumpUntil = now + tuning.dash.jumpBuffer;
+        if (key === bindings.jump) c.jumpUntil = now + tuning.dash.jumpBuffer;
         return;
       }
       if (key === "hit" && !this.attack) {
@@ -211,9 +212,9 @@ export class Game {
     }
     if (this.stage === 3 || this.shift || this.freeze || this.attack) return;
     const burst = this.patrol.burst;
-    if (key === "KeyG") return burst.toggle(this);
-    if (key === "Digit2" || key === "Space") burst.until = 0;
-    const i = ["Digit1", "Digit2", "Digit3"].indexOf(key);
+    if (key === bindings.burst) return burst.toggle(this);
+    if (key === bindings.size[1] || key === bindings.jump) burst.until = 0;
+    const i = bindings.size.indexOf(key);
     if (i >= 0 && i !== this.form) {
       const air = active && i === 2 && this.form === 1 && c.airborne(this);
       if (air && (c.push || (this.vy > 0 && this.y === floorAt(this)))) {
@@ -235,12 +236,12 @@ export class Game {
       this.ttl = 0;
     }
     if (
-      key === "Space" &&
+      key === bindings.jump &&
       !this.vy &&
       (!this.y || !this.fits(this.x, this.y - 0.0001, this.z))
     )
       this.vy = Math.sqrt(2 * 22 * forms[this.form].j);
-    if (key === "KeyE" && !this.stage) {
+    if (key === bindings.use && !this.stage) {
       if (!this.near) return this.note("near");
       if (this.form !== 1) return this.note("human");
       this.stage = 1;
@@ -313,7 +314,7 @@ export class Game {
       }
       if (c.waiting && !c.push && this.y > floorAt(this)) {
         c.waiting = false;
-        this.action("Digit3");
+        this.action(bindings.size[2]);
       }
     }
     if (this.shift) {

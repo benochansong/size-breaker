@@ -51,6 +51,12 @@ export async function runCity({ p, press, run, walk, punch, click, read }) {
     z = (n) => go("z", n);
   const next = async (selector = "#nextStage") => {
     await p.locator(selector).click({ force: true });
+    if (selector.startsWith("[data-stage")) {
+      assert.equal(await p.locator("#launch").isEnabled(), true);
+      await p.locator("#launch").click({ force: true });
+      if (await p.locator("#confirm").isVisible())
+        await p.locator("#leave").click({ force: true });
+    }
     await p.waitForFunction(
       () =>
         document.pointerLockElement && document.querySelector("main").hidden,
@@ -199,6 +205,7 @@ export async function runCity({ p, press, run, walk, punch, click, read }) {
   await run(1);
   await p.locator("#campaign").click({ force: true });
   assert.equal(await p.locator(".route button:enabled").count(), 5);
+  await p.locator("#scene").evaluate((img) => img.decode());
   await shot("routes");
   for (const id of [
     "ironworks",

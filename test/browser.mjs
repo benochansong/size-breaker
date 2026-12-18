@@ -76,10 +76,12 @@ try {
   const read = () => p.locator("body").innerText();
   await run(1);
   if (process.env.PRESET) {
+    await p.locator("#settings").click({ force: true });
     const [tier, reduce] = process.env.PRESET.split("+");
     for (let i = 0; i < { low: 2, medium: 0, high: 1 }[tier]; i++)
       await p.locator("#quality").click({ force: true });
     if (reduce) await p.locator("#reduced").click({ force: true });
+    await p.keyboard.press("Escape");
     await run(1);
   }
   if (process.env.ATLAS) {
@@ -102,7 +104,9 @@ try {
   } else {
     if (process.env.CITY) {
       await p.locator("#campaign").click({ force: true });
-      assert.equal(await p.locator(".route button:enabled").count(), 1);
+      assert.equal(await p.locator(".route button").count(), 5);
+      await p.locator('[data-stage="atlas_07"]').click({ force: true });
+      assert.equal(await p.locator("#launch").isDisabled(), true);
       await press("Escape");
     }
     await click();
