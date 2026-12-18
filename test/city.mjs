@@ -217,7 +217,10 @@ export async function runCity({ p, press, run, walk, punch, click, read }) {
       assert.match(await read(), /틈 통과|slot/);
     }
     await press("Escape");
-    assert.equal(await p.evaluate(() => window.persistentSounds.size), 2);
+    assert.equal(
+      await p.evaluate(() => window.persistentSounds.size),
+      { ironworks: 3, prism_lab: 2, skyline_link: 2, gate_07: 4 }[id],
+    );
     await p.locator("#campaign").click({ force: true });
   }
 }

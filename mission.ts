@@ -333,6 +333,7 @@ export class Mission {
       6,
     );
     if (target === this.truck.box && !this.truck.v.lengthSq()) {
+      g.contact("truck", { x: target[0], y: 1, z: target[2] }, "truck");
       this.truck.launch(dir, "punch" + g.time);
       g.events.push("tires");
     } else this.damage(g, target, 100);

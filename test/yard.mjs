@@ -122,7 +122,7 @@ export async function runChain({ p, run, press, walk, click, read }) {
   assert.equal(restored.score, 0);
   assert.equal(restored.fragments, 0);
   assert.equal(restored.blocks, final.blocks + 3);
-  assert.equal(await p.evaluate(() => window.persistentSounds.size), 2);
+  assert.equal(await p.evaluate(() => window.persistentSounds.size), 4);
   if (fps === 60) {
     await walk("d", 731);
     await walk("w", 98);

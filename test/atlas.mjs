@@ -213,6 +213,6 @@ export async function runAtlas(
     await check(
       (s) => s.plates === 2 && s.mode === "fight" && s.hp === 100 && s.t < 0.1,
     );
-    assert.equal(await p.evaluate(() => window.persistentSounds.size), 2);
+    assert.equal(await p.evaluate(() => window.persistentSounds.size), 1);
   }
 }

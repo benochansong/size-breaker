@@ -17,13 +17,13 @@ try {
   });
   await p.addInitScript(() => {
     window.persistentSounds = new Set();
-    const start = OscillatorNode.prototype.start,
-      stop = OscillatorNode.prototype.stop;
-    OscillatorNode.prototype.start = function (...args) {
-      window.persistentSounds.add(this);
+    const start = AudioBufferSourceNode.prototype.start,
+      stop = AudioBufferSourceNode.prototype.stop;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop) window.persistentSounds.add(this);
       return start.apply(this, args);
     };
-    OscillatorNode.prototype.stop = function (...args) {
+    AudioBufferSourceNode.prototype.stop = function (...args) {
       window.persistentSounds.delete(this);
       return stop.apply(this, args);
     };
@@ -392,7 +392,7 @@ try {
       assert.match(await read(), /정비구/);
       if (process.env.CHAIN && process.env.RANGE)
         assert.equal(await p.evaluate(() => g.chain.won), false);
-      assert.equal(await p.evaluate(() => window.persistentSounds.size), 2);
+      assert.equal(await p.evaluate(() => window.persistentSounds.size), 4);
       if (process.env.LAB && process.env.GRID && process.env.RANGE === "60") {
         const { runLab } = await import("./lab.mjs");
         await runLab({ p, press, run, walk, click, read });

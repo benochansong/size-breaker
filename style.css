@@ -544,3 +544,38 @@ aside button {
   opacity: 0.95;
   font-size: 0.94em;
 }
+
+#levels {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  padding: 1.3em;
+  width: min(430px, 42vw);
+  background: #081b2af7;
+  border-top: 3px solid #70f3de;
+  box-shadow: 0 16px 38px #020b1666;
+}
+#channels label {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 3ch;
+  gap: 0.7em;
+  align-items: center;
+  padding: 0.65em 0;
+  font-size: 0.96em;
+}
+#channels input {
+  min-width: 0;
+  width: 100%;
+  accent-color: #65efdf;
+  cursor: pointer;
+}
+#channels output {
+  color: #79fcec;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#small {
+  margin-top: 0.55em;
+  border: 1px solid #47818d;
+  color: #9cfff2;
+}

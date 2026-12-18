@@ -214,6 +214,7 @@ export class District {
     if (!target) return;
     const id = "punch:" + a.id;
     if (truck && g.form === 2 && !truck.v.lengthSq()) {
+      g.contact("truck", pos(truck.box), "truck", id);
       truck.launch(dir, id);
       g.events.push("tires");
       this.revision++;
@@ -227,6 +228,8 @@ export class District {
     const p = this.parts.find((p) => p.box === box);
     if (!p || !p.hp || p.last === id || !n) return;
     p.last = id;
+    if (!id.startsWith("rock:"))
+      g.contact(p.id, pos(p.box), p.id === "A-wall" ? "wood" : "concrete", id);
     p.damage = n;
     p.hp = Math.max(0, p.hp - n);
     g.events.push("metal");

@@ -1,3 +1,5 @@
+import { Sound } from "./sound.ts";
+import { defaults } from "./mixer.ts";
 import { liftDetail } from "./forklift.ts";
 import { signal, paintEffects, blocked } from "./effects.ts";
 import { graphics, quality } from "./look.ts";
@@ -69,6 +71,51 @@ let g = new Game(cores),
   ko = setting("lang") === "ko",
   sound = setting("audio") !== "off",
   shake = setting("shake") !== "off";
+const levels = defaults.map((d, i) => {
+  const raw = setting("volume" + i);
+  return raw && /^\d{1,3}$/.test(raw) ? Math.min(100, Number(raw)) : d;
+});
+export const audio = new Sound({
+  levels,
+  enabled: sound,
+  small: setting("smallSpeakers") === "on",
+});
+const names = [
+  ["Master", "전체"],
+  ["Music", "음악"],
+  ["Ambience", "환경음"],
+  ["Combat & movement", "전투·동작"],
+  ["Warnings & UI", "경고·인터페이스"],
+];
+const tracks = levels.map((value, i) => {
+  const row = document.createElement("label"),
+    label = document.createElement("span"),
+    input = document.createElement("input"),
+    out = document.createElement("output");
+  input.type = "range";
+  input.min = "0";
+  input.max = "100";
+  input.value = out.value = String(value);
+  input.id = "volume" + i;
+  input.oninput = () => {
+    levels[i] = Number(input.value);
+    out.value = input.value;
+    setting(input.id, input.value);
+    audio.apply();
+  };
+  row.append(label, input, out);
+  $("channels").append(row);
+  return label;
+});
+$("small").onclick = () => {
+  audio.settings.small = !audio.settings.small;
+  setting("smallSpeakers", audio.settings.small ? "on" : "off");
+  audio.apply();
+  show();
+};
+$("mixer").onclick = () => {
+  $("levels").hidden = !$("levels").hidden;
+};
 const strings: Record<string, string[]> = {
   gridSpace: [
     "Transform in the open beyond the hatch",
@@ -271,95 +318,6 @@ const strings: Record<string, string[]> = {
   error: ["Click again to capture mouse", "다시 클릭해 마우스를 잠그세요"],
 };
 const t = (k: string) => strings[k]?.[+ko] ?? campaignText(k, ko);
-let audio: AudioContext | undefined,
-  master: GainNode,
-  hum: GainNode,
-  roll: GainNode,
-  wheel: OscillatorNode;
-function init() {
-  if (!audio) {
-    audio = new AudioContext();
-    master = audio.createGain();
-    master.connect(audio.destination);
-    roll = audio.createGain();
-    roll.gain.value = 0;
-    roll.connect(master);
-    wheel = audio.createOscillator();
-    wheel.type = "triangle";
-    wheel.connect(roll);
-    wheel.start();
-    hum = audio.createGain();
-    hum.gain.value = 0;
-    hum.connect(master);
-    const o = audio.createOscillator();
-    o.type = "triangle";
-    o.frequency.value = 59;
-    o.connect(hum);
-    o.start();
-  }
-  master.gain.value = +sound;
-  void audio.resume();
-}
-const yardSounds = new Set<OscillatorNode>();
-function yardFx(e: string) {
-  const play = (
-    f: number,
-    d: number,
-    v: number,
-    w: OscillatorType = "triangle",
-  ) => {
-    const o = tone(f, d, v, w);
-    if (o) {
-      yardSounds.add(o);
-      o.addEventListener("ended", () => yardSounds.delete(o));
-    }
-  };
-  if (e === "scratch") play(990, 0.16, 0.09);
-  if (e === "lock") {
-    play(710, 0.36, 0.15);
-    play(1470, 0.2, 0.08);
-  }
-  if (e === "land" || e === "buffer") play(84, 0.56, 0.36);
-  if (e === "A" || e === "B") {
-    play(280, 0.12, 0.095, "sawtooth");
-    play(128, 0.32, 0.22);
-    play(580, 0.067, 0.068, "square");
-  }
-  if (e === "chainWin") {
-    play(1320, 0.75, 0.12);
-    play(1760, 0.65, 0.1);
-  }
-}
-function hushYard() {
-  if (roll) roll.gain.value = 0;
-  for (const o of yardSounds) o.stop();
-  yardSounds.clear();
-}
-const playing = new Set<OscillatorNode>();
-function tone(
-  freq: number,
-  duration = 0.26,
-  vol = 0.16,
-  type: OscillatorType = "sine",
-) {
-  if (!audio || !sound) return;
-  const a = audio,
-    o = a.createOscillator(),
-    gain = a.createGain(),
-    now = a.currentTime;
-  o.type = type;
-  o.frequency.setValueAtTime(freq, now);
-  o.frequency.exponentialRampToValueAtTime(freq * 0.43, now + duration);
-  gain.gain.setValueAtTime(vol, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-  playing.add(o);
-  o.onended = () => playing.delete(o);
-  o.connect(gain);
-  gain.connect(master);
-  o.start();
-  o.stop(now + duration);
-  return o;
-}
 const parts = Array.from({ length: 12 }, (_, i) => ({
   m: box(scene, i < 12 ? steel : 0xe1ba90, 0, 0, 0, 1, 1, 1),
   v: new T.Vector3(),
@@ -367,67 +325,10 @@ const parts = Array.from({ length: 12 }, (_, i) => ({
 }));
 function fx(e: string) {
   signal(g, range, e);
-  if (e === "charge") tone(780, 0.55);
-  if (e === "stomp") tone(75, 0.65);
-  if (e === "sweep") tone(290, 0.32);
-  if (e === "burst") {
-    tone(67, 0.74, 0.39, "triangle");
-    tone(135, 0.35, 0.18);
-  }
-  if (e === "laserCue") tone(1060, 0.13, 0.09);
-  if (e === "trip") {
-    clear();
-    tone(210, 0.36, 0.13, "square");
-  }
-  if (e === "tires") tone(265, 0.42, 0.09, "sawtooth");
-  if (e === "creak") tone(170, 1.1, 0.12, "triangle");
-  if (e === "scrape") tone(410, 0.76, 0.08, "square");
-  if (e === "crash" || e === "collapse")
-    tone(e === "crash" ? 93 : 49, 0.7, 0.36, "triangle");
-  if (e === "rush") tone(270, 0.18, 0.1, "triangle");
-  if (e === "shoulder") {
-    tone(112, 0.25, 0.38, "triangle");
-    tone(330, 0.11, 0.12, "sawtooth");
-  }
-  if (e === "slam") {
-    tone(85, 0.65, 0.55, "triangle");
-    tone(54, 0.42, 0.32);
-  }
-  if (e === "boot") {
-    tone(210, 0.8);
-    tone(640, 0.68);
-  }
-  if (e === "alarm") tone(1120, 0.37, 0.11, "square");
-  if (e === "scan") tone(790, 0.5, 0.07);
-  if (e === "chargeBot") tone(480, 0.86, 0.11, "triangle");
-  if (e === "cut") tone(1820, 0.26, 0.14, "triangle");
-  if (e === "pulse") tone(850, 0.19, 0.07, "sawtooth");
-  if (e === "wound") tone(135, 0.25, 0.18);
-  if (e === "wreck") {
-    tone(90, 0.66, 0.43, "triangle");
-    tone(370, 0.24, 0.09, "sawtooth");
-  }
-  if (e === "through") tone(1590, 0.21);
-  if (e === "grow" || e === "impact" || e === "armor")
-    tone(96, 0.52, 0.46, "triangle");
-  if (e === "armor") {
-    tone(642, 0.55);
-    tone(1230, 0.5);
-  }
-  if (e === "ping") {
-    impact(range);
-    tone(1320, 0.4, 0.18, "triangle");
-    tone(1950, 0.31);
-  }
-  if (e === "pick") tone(610, 0.14);
-  if (e === "complete") {
-    tone(1550, 0.84);
-    tone(2100, 0.7);
-  }
-  if (e === "break" || e === "step") {
-    tone(e === "step" ? 82 : 98, 0.65, 0.55, "triangle");
+  if (e === "trip") clear();
+  if (e === "ping") impact(range);
+  if (e === "break") {
     parts.forEach(({ m, v }, i) => {
-      if (e === "step") return;
       m.position.set(((i % 4) - 1.5) * 3, Math.floor(i / 4) * 4.6 + 2.3, 0);
       m.scale.set(2.97, 4.55, 0.52);
       v.set(
@@ -439,16 +340,6 @@ function fx(e: string) {
       m.rotation.set(0, 0, 0);
     });
   }
-  if (["block", "metal", "break"].includes(e)) {
-    tone(324, 0.61, 0.24, "triangle");
-    tone(805, 0.45, 0.13);
-  }
-  if (e === "shift") tone(540, 0.36);
-  if (e === "open" || e === "win") {
-    tone(1320, 0.65);
-    tone(990, 0.72);
-  }
-  if (e === "swing") tone(155, 0.18);
 }
 const keys = new Set<string>();
 function clear() {
@@ -469,6 +360,17 @@ function lab() {
 }
 $("labOpen").onclick = lab;
 function show() {
+  $("mixer").textContent = ko ? "음량" : "Mixer";
+  $("small").textContent =
+    (ko ? "작은 스피커 " : "Small Speakers ") +
+    (ko
+      ? audio.settings.small
+        ? "켜짐"
+        : "꺼짐"
+      : audio.settings.small
+        ? "ON"
+        : "OFF");
+  tracks.forEach((l, i) => (l.textContent = names[i][+ko]));
   $("quality").textContent =
     (ko ? "그래픽　" : "Graphics　") +
     (ko ? ["낮음", "보통", "높음"] : ["Low", "Medium", "High"])[graphics.level];
@@ -637,7 +539,8 @@ for (const id of ["ko", "en", "audio", "shake"])
     if (id === "audio") {
       sound = !sound;
       setting("audio", sound ? "on" : "off");
-      if (audio) master.gain.value = +sound;
+      audio.settings.enabled = sound;
+      audio.apply();
     } else if (id === "shake") {
       shake = !shake;
       setting("shake", shake ? "on" : "off");
@@ -668,7 +571,7 @@ function reset(id: StageId = g.mission?.id ?? "gate_07", retry = false) {
   const old = g;
 
   returnDock = false;
-  hushYard();
+  audio.director?.reset();
   clear();
   range = new Range();
   picked = undefined;
@@ -684,14 +587,11 @@ function reset(id: StageId = g.mission?.id ?? "gate_07", retry = false) {
       m.tick(g, 0);
     }
   }
-  if (roll) roll.gain.value = 0;
+
   drawCity(g, 0);
   rewardTime = 0;
   for (const p of parts) p.life = 0;
   bank = 0;
-  for (const o of playing) o.stop();
-  playing.clear();
-  if (audio) hum.gain.value = 0;
 }
 let returnDock = false;
 $("retryGrid").onclick = () => {
@@ -703,8 +603,10 @@ $("back").onclick = () => {
   $("play").click();
 };
 $("play").onclick = () => {
-  init();
+  $("levels").hidden = true;
+  audio.start();
   canvas.requestPointerLock()?.catch(() => {
+    audio.pause();
     pending = undefined;
     retryBoss = false;
     $("result").textContent = t("error");
@@ -717,7 +619,7 @@ function pause() {
   clear();
   show();
   document.exitPointerLock();
-  void audio?.suspend();
+  audio.pause();
 }
 document.onpointerlockchange = () => {
   if (document.pointerLockElement === canvas) {
@@ -746,7 +648,7 @@ document.onpointerlockchange = () => {
         clearRange();
         picked = undefined;
       }
-      for (const o of playing) o.stop();
+      audio.director?.reset();
       if (returnDock) g.patrol.leave(g);
       else if (g.patrol.district) g.patrol.enter(g);
       else g.patrol.start(g, true);
@@ -759,9 +661,24 @@ document.onpointerlockchange = () => {
     show();
   } else pause();
 };
-window.onblur = pause;
+window.onblur = () => {
+  pause();
+  audio.pause();
+};
+for (const event of ["keydown", "pointerdown"])
+  window.addEventListener(
+    event,
+    () => {
+      if (mode === "run" && audio.ctx?.state !== "running") audio.start();
+    },
+    { capture: true },
+  );
 window.onkeydown = (e) => {
   if (e.repeat || pending) return;
+  if (e.code === "Escape" && !$("levels").hidden) {
+    $("levels").hidden = true;
+    return;
+  }
   if (!$("campaignPanel").hidden) {
     if (e.code === "Escape") $("campaignPanel").hidden = true;
     return;
@@ -775,7 +692,7 @@ window.onkeydown = (e) => {
       reset();
       mode = "pause";
       show();
-      void audio?.suspend();
+      audio.pause();
     }
     return;
   }
@@ -832,7 +749,7 @@ window.onkeydown = (e) => {
       return;
     }
     if (canRestore(g, sight())) {
-      hushYard();
+      audio.director?.mix.clear("yard/");
       g.chain = new Chain(g.chain.attempt + 1, g.chain.won);
       g.note("restored");
       return;
@@ -948,8 +865,10 @@ function frame(now: number) {
         unlockNotice = !unlocked && cores.unlocked;
       }
       bank -= dt;
+      audio.director?.tick(g, range);
+      g.contacts.length = 0;
       g.events.splice(0).forEach(fx);
-      g.chain.events.splice(0).forEach(yardFx);
+      g.chain.events.length = 0;
       if (g.patrol.complete || g.mission?.failed || g.stage === 3) {
         bank = 0;
         break;
@@ -963,26 +882,12 @@ function frame(now: number) {
           p.m.rotation.z += dt;
         }
     }
-    if (roll) {
-      const v = g.mission?.wind(g)
-        ? 5
-        : g.patrol.grid?.wind(g)
-          ? strong(g.patrol.time)
-            ? 7
-            : 2
-          : g.stage === 3
-            ? 0
-            : g.chain.speed;
-      wheel.frequency.value = 46 + v * 10;
-      roll.gain.value = Math.min(0.11, v * 0.017);
-    }
-    if (hum) hum.gain.value = g.form === 0 && g.stage !== 3 ? 0.045 : 0;
     if (g.mission?.failed) {
       mode = "failure";
       clear();
       show();
       document.exitPointerLock();
-      void audio?.suspend();
+      audio.pause();
     } else if (g.patrol.complete) {
       mode = "patrol" + g.patrol.mode;
       clear();
@@ -995,6 +900,8 @@ function frame(now: number) {
       clear();
     }
   }
+  if (mode !== "pause" && mode !== "title" && mode !== "failure")
+    audio.director?.frame(g, range, delta, mode === "run");
   let budget = 48 - g.chain.debris.filter((f) => f.life > 0).length;
   for (const p of parts) p.m.visible = p.life > 0 && budget-- > 0;
   drawYard(g.chain);

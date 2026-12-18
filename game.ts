@@ -3,6 +3,17 @@ import { tuning, floorAt } from "./combo.ts";
 import { armor, stand, crateAt } from "./lane.ts";
 import { Chain, rig } from "./chain.ts";
 import { Patrol, obstacles } from "./patrol.ts";
+import type { Surface } from "./score.ts";
+import type { Pos } from "./mixer.ts";
+export type Contact = {
+  attempt: number;
+  attack: string;
+  target: string;
+  point: Pos;
+  material: Surface;
+  speed: number;
+  size: number;
+};
 export const forms = [
   { h: 0.09, r: 0.022, s: 1.3, j: 0.04, d: 0.24, a: 0.1 },
   { h: 1.8, r: 0.36, s: 5.5, j: 1, d: 4.2, a: 1.8 },
@@ -82,6 +93,27 @@ export class Game {
   msg = "";
   ttl = 0;
   events: string[] = [];
+  swingId = 0;
+  contacts: Contact[] = [];
+  contact(
+    target: string,
+    point: Pos,
+    material: Surface,
+    attack = "fist:" + this.swingId,
+    speed = forms[this.form].a / 0.22,
+    size = this.body.h,
+    attempt = this.patrol.attempt,
+  ) {
+    this.contacts.push({
+      attempt,
+      attack,
+      target,
+      point: { x: point.x, y: point.y, z: point.z },
+      material,
+      speed,
+      size,
+    });
+  }
   get body() {
     let a = forms[this.form],
       b = forms[this.target],
@@ -118,6 +150,8 @@ export class Game {
     return Math.hypot(this.x - 9, this.z + 4, this.y) <= 2;
   }
   note(key: string) {
+    if (["space", "gridSpace", "tight"].includes(key))
+      this.events.push("denied");
     this.msg = key;
     this.ttl = 2;
   }
@@ -214,6 +248,7 @@ export class Game {
       this.note("open");
     }
     if (key === "hit") {
+      this.swingId++;
       this.attack = 0.5;
       this.face = this.yaw;
       this.events.push("swing");
@@ -232,6 +267,12 @@ export class Game {
       -Math.sin(this.yaw) * dx - Math.cos(this.yaw) * dz < 0.65 * dist
     )
       return;
+    if (!this.stage || this.form === 2)
+      this.contact(
+        "gate",
+        { x: this.x + dx, y: this.body.h * 0.65, z: this.z + dz },
+        "steel",
+      );
     if (!this.stage) {
       this.events.push("block");
       return this.note("locked");
@@ -289,6 +330,7 @@ export class Game {
           this.note("space");
           return;
         }
+        this.events.push(this.target > this.form ? "upSuit" : "downSuit");
         this.form = this.target;
         this.patrol.burst.emit(this);
         this.changes++;
@@ -312,6 +354,7 @@ export class Game {
     const steps = Math.ceil((f.s * dt) / f.r),
       v = (f.s * dt) / steps;
     if (len && !this.attack) this.face = angle;
+    const falling = this.vy < -0.3;
     const oldX = this.x,
       oldZ = this.z;
     for (let i = 0; i < steps; i++) {
@@ -349,11 +392,13 @@ export class Game {
     if (active && !this.vy && this.y <= floorAt(this) + 1e-7) c.land(this);
     const travel = Math.hypot(this.x - oldX, this.z - oldZ);
     this.moving = travel > 0;
-    if (this.moving && !this.y) {
+    if (falling && !this.vy && !this.events.includes("slam"))
+      this.events.push("landSuit");
+    if (this.moving && !this.vy && !falling && len) {
       const prev = Math.floor(this.stride / Math.PI);
       this.stride += (travel / f.h) * 5;
-      if (this.form === 2 && Math.floor(this.stride / Math.PI) > prev)
-        this.events.push("step");
+      if (Math.floor(this.stride / Math.PI) > prev)
+        this.events.push(this.form === 2 ? "step" : "foot");
     }
     if (this.z < -1.02) this.passed = true;
     if (

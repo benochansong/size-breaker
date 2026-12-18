@@ -310,6 +310,7 @@ export class Atlas {
       Math.hypot(g.x - C, g.z - 4.7) > 6.5
     )
       return;
+    g.contact(this.mode + this.plates, hand, "armor");
     g.events.push("metal");
     if (this.mode === "core") {
       if (hand.distanceTo(new V(C, 8.5, 3.82)) < 2.28) this.struck = true;

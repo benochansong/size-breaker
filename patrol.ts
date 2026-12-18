@@ -359,6 +359,18 @@ export class Patrol {
       attack.hits.add(b.id);
       this.combo.credit(attack);
     }
+    if (attack && !["stone", "rock"].includes(attack.kind))
+      g.contact(
+        "bot" + b.id,
+        b.sensor,
+        "armor",
+        attack.kind + ":" + attack.id,
+        attack.kind === "dash"
+          ? 5 / 0.22
+          : attack.kind === "slam"
+            ? 12
+            : undefined,
+      );
     b.hp = Math.max(0, b.hp - damage);
     if (b.hp) {
       g.events.push("metal");

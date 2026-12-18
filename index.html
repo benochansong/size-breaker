@@ -45,7 +45,13 @@
       </nav>
       <aside>
         <button id="quality"></button><button id="reduced"></button
-        ><button id="audio"></button><button id="shake"></button>
+        ><button id="audio"></button
+        ><button id="mixer" aria-controls="levels"></button>
+        <div id="levels" hidden>
+          <div id="channels"></div>
+          <button id="small"></button>
+        </div>
+        <button id="shake"></button>
       </aside>
     </main>
     <div id="reward"></div>

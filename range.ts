@@ -366,7 +366,7 @@ export class Range {
         g.crate = g.mission?.crate(level) ?? crateAt(level);
         if (g.patrol.roof) for (const b of g.patrol.bots) b.replan = 0;
       }
-      g.events.push("shift");
+      g.events.push("shift", key === "KeyF" ? "upBox" : "downBox");
     }
     this.cells--;
     g.ttl = 0;
@@ -636,6 +636,22 @@ export class Range {
             s.r,
             bigContact ? "rock" : "stone",
             g.chain.motion(id, surface),
+          );
+          const info = this.lastImpact;
+          g.contact(
+            id,
+            info.point,
+            id === "floor"
+              ? "concrete"
+              : id === "A" || id === "B"
+                ? "wood"
+                : id.startsWith("sentinel")
+                  ? "armor"
+                  : "steel",
+            "throw:" + info.serial,
+            info.speed,
+            info.radius * 2,
+            info.attempt,
           );
           g.chain.contact(this.lastImpact, g);
           g.patrol.rock(g, b, s.serial, this.lastImpact.large, s.patrolAttempt);
